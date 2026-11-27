@@ -1,239 +1,480 @@
+from pathlib import Path
+from datetime import date, datetime
+from io import BytesIO
+import uuid
 
-import React, { useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
-import { Calculator, CheckCircle2, Download, FileSpreadsheet, Plus, Search, Trash2, Users } from "lucide-react";
+import pandas as pd
+import streamlit as st
 
-const employees = {
-  "100101": { name: "Ananya Rao", email: "ananya.rao@example.com", manager: "Vikram Shah", product: "Payments" },
-  "100102": { name: "Karthik Iyer", email: "karthik.iyer@example.com", manager: "Meera Nair", product: "Digital Banking" },
-  "100103": { name: "Priya Menon", email: "priya.menon@example.com", manager: "Vikram Shah", product: "Payments" },
-};
+st.set_page_config(
+    page_title="Shift Allowance Management",
+    page_icon="💰",
+    layout="wide",
+)
 
-const initial = {
-  associateId: "",
-  associateName: "",
-  email: "",
-  managerName: "",
-  product: "",
-  officeTiming: "",
-  shift: "",
-  fromDate: "",
-  toDate: "",
-  workingDays: "",
-  comments: "",
-  finalAllowanceDays: "",
-  allowancePerDay: "",
-};
+BASE_DIR = Path(__file__).resolve().parent
+EXCEL_FILE = BASE_DIR / "allowance_backend.xlsx"
 
-const shifts = [
-  { name: "General Shift", rate: 0 },
-  { name: "Second Shift", rate: 250 },
-  { name: "Night Shift", rate: 500 },
-];
+EMPLOYEE_SHEET = "Employees"
+SHIFT_SHEET = "ShiftRates"
+ALLOWANCE_SHEET = "AllowanceEntries"
 
-export default function ShiftAllowancePrototype() {
-  const [form, setForm] = useState(initial);
-  const [entries, setEntries] = useState([]);
-  const [message, setMessage] = useState("");
+EMPLOYEE_COLUMNS = [
+    "Associate ID", "Associate Name", "Email",
+    "Manager Name", "Product", "Active"
+]
 
-  const total = useMemo(() => {
-    return (Number(form.finalAllowanceDays) || 0) * (Number(form.allowancePerDay) || 0);
-  }, [form.finalAllowanceDays, form.allowancePerDay]);
+SHIFT_COLUMNS = [
+    "Shift", "Office Timing", "Allowance INR Per Day", "Active"
+]
 
-  const update = (key, value) => setForm((p) => ({ ...p, [key]: value }));
+ALLOWANCE_COLUMNS = [
+    "Entry ID", "Submitted Date", "Submitted By",
+    "Associate ID", "Associate Name", "Email",
+    "Manager Name", "Product", "Office Timing", "Shift",
+    "From Date", "To Date", "Working Days", "Comments",
+    "Final Allowance Days", "Shift Allowance INR Per Day",
+    "Total Shift Allowance INR", "Status"
+]
 
-  const lookupEmployee = () => {
-    const employee = employees[form.associateId.trim()];
-    if (!employee) {
-      setMessage("Associate ID not found in the employee master.");
-      setForm((p) => ({ ...p, associateName: "", email: "", managerName: "", product: "" }));
-      return;
-    }
-    setForm((p) => ({
-      ...p,
-      associateName: employee.name,
-      email: employee.email,
-      managerName: employee.manager,
-      product: employee.product,
-    }));
-    setMessage("Employee details loaded from the master data.");
-  };
+INITIAL_EMPLOYEES = [
+    {
+        "Associate ID": "100101",
+        "Associate Name": "Ananya Rao",
+        "Email": "ananya.rao@example.com",
+        "Manager Name": "Vikram Shah",
+        "Product": "Payments",
+        "Active": "Yes",
+    },
+    {
+        "Associate ID": "100102",
+        "Associate Name": "Karthik Iyer",
+        "Email": "karthik.iyer@example.com",
+        "Manager Name": "Meera Nair",
+        "Product": "Digital Banking",
+        "Active": "Yes",
+    },
+]
 
-  const chooseShift = (value) => {
-    const selected = shifts.find((s) => s.name === value);
-    setForm((p) => ({ ...p, shift: value, allowancePerDay: String(selected?.rate ?? "") }));
-  };
+INITIAL_SHIFTS = [
+    {
+        "Shift": "General Shift",
+        "Office Timing": "9:00 AM - 6:00 PM",
+        "Allowance INR Per Day": 0.0,
+        "Active": "Yes",
+    },
+    {
+        "Shift": "Second Shift",
+        "Office Timing": "2:00 PM - 11:00 PM",
+        "Allowance INR Per Day": 250.0,
+        "Active": "Yes",
+    },
+    {
+        "Shift": "Night Shift",
+        "Office Timing": "9:00 PM - 6:00 AM",
+        "Allowance INR Per Day": 500.0,
+        "Active": "Yes",
+    },
+]
 
-  const saveEntry = () => {
-    if (!form.associateId || !form.associateName || !form.fromDate || !form.toDate || !form.finalAllowanceDays) {
-      setMessage("Complete Associate ID, date range, and allowance days before saving.");
-      return;
-    }
-    const row = {
-      ...form,
-      id: Date.now(),
-      totalAllowance: total,
-    };
-    setEntries((p) => [row, ...p]);
-    setForm(initial);
-    setMessage("Allowance entry saved in the demo table.");
-  };
 
-  const exportCsv = () => {
-    const headers = [
-      "Associate ID", "Associate Name", "Email", "Manager Name", "Product", "Office Timing",
-      "Shift", "From Date", "To Date", "Working Days", "Comments", "Final Allowance Days",
-      "Shift Allowance INR Per Day", "Total Shift Allowance INR"
-    ];
-    const rows = entries.map((e) => [
-      e.associateId, e.associateName, e.email, e.managerName, e.product, e.officeTiming,
-      e.shift, e.fromDate, e.toDate, e.workingDays, e.comments, e.finalAllowanceDays,
-      e.allowancePerDay, e.totalAllowance
-    ]);
-    const escape = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-    const csv = [headers, ...rows].map((r) => r.map(escape).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "shift_allowance_entries.csv";
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+def create_backend():
+    if EXCEL_FILE.exists():
+        return
 
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-gradient-to-r from-indigo-950 via-indigo-900 to-blue-800 text-white">
-        <div className="mx-auto max-w-7xl px-6 py-8">
-          <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-            <div>
-              <div className="mb-2 flex items-center gap-2 text-blue-200">
-                <FileSpreadsheet className="h-5 w-5" />
-                <span className="text-sm font-medium tracking-wide">ALLOWANCE OPERATIONS</span>
-              </div>
-              <h1 className="text-3xl font-semibold tracking-tight">Shift Allowance Entry</h1>
-              <p className="mt-2 max-w-2xl text-sm text-blue-100">Search an employee, enter the applicable period, and calculate the payable allowance before writing it to Excel.</p>
-            </div>
-            <div className="flex gap-3">
-              <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur">
-                <div className="text-xs text-blue-200">Demo records</div>
-                <div className="text-2xl font-semibold">{entries.length}</div>
-              </div>
-              <div className="rounded-2xl bg-white/10 px-4 py-3 backdrop-blur">
-                <div className="text-xs text-blue-200">Total value</div>
-                <div className="text-2xl font-semibold">₹{entries.reduce((s, e) => s + e.totalAllowance, 0).toLocaleString("en-IN")}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </header>
+    employees = pd.DataFrame(INITIAL_EMPLOYEES, columns=EMPLOYEE_COLUMNS)
+    shifts = pd.DataFrame(INITIAL_SHIFTS, columns=SHIFT_COLUMNS)
+    entries = pd.DataFrame(columns=ALLOWANCE_COLUMNS)
 
-      <main className="mx-auto grid max-w-7xl gap-6 px-6 py-7 lg:grid-cols-[1fr_340px]">
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <Card className="rounded-2xl border-0 shadow-sm">
-            <CardHeader className="border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-lg"><Users className="h-5 w-5 text-indigo-700" />Employee and allowance details</CardTitle>
-            </CardHeader>
-            <CardContent className="p-6">
-              <div className="mb-6 rounded-2xl border border-indigo-100 bg-indigo-50 p-4">
-                <Label htmlFor="associateId">Associate ID</Label>
-                <div className="mt-2 flex gap-2">
-                  <Input id="associateId" value={form.associateId} onChange={(e) => update("associateId", e.target.value)} onKeyDown={(e) => e.key === "Enter" && lookupEmployee()} placeholder="Try 100101, 100102, or 100103" />
-                  <Button onClick={lookupEmployee} className="bg-indigo-700 hover:bg-indigo-800"><Search className="mr-2 h-4 w-4" />Find</Button>
-                </div>
-                {message && <p className="mt-2 text-sm text-slate-600">{message}</p>}
-              </div>
+    with pd.ExcelWriter(EXCEL_FILE, engine="openpyxl") as writer:
+        employees.to_excel(writer, sheet_name=EMPLOYEE_SHEET, index=False)
+        shifts.to_excel(writer, sheet_name=SHIFT_SHEET, index=False)
+        entries.to_excel(writer, sheet_name=ALLOWANCE_SHEET, index=False)
 
-              <div className="grid gap-5 md:grid-cols-2">
-                {[
-                  ["Associate Name", "associateName"], ["Email", "email"], ["Manager Name", "managerName"], ["Product", "product"]
-                ].map(([label, key]) => (
-                  <div key={key}><Label>{label}</Label><Input className="mt-2 bg-slate-50" value={form[key]} readOnly /></div>
-                ))}
-                <div><Label>Office Timing</Label><Input className="mt-2" value={form.officeTiming} onChange={(e) => update("officeTiming", e.target.value)} placeholder="Example: 2:00 PM - 11:00 PM" /></div>
-                <div>
-                  <Label>Shift (as per Infinite)</Label>
-                  <Select value={form.shift} onValueChange={chooseShift}>
-                    <SelectTrigger className="mt-2"><SelectValue placeholder="Select shift" /></SelectTrigger>
-                    <SelectContent>{shifts.map((s) => <SelectItem key={s.name} value={s.name}>{s.name}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div><Label>From Date</Label><Input className="mt-2" type="date" value={form.fromDate} onChange={(e) => update("fromDate", e.target.value)} /></div>
-                <div><Label>To Date</Label><Input className="mt-2" type="date" value={form.toDate} onChange={(e) => update("toDate", e.target.value)} /></div>
-                <div><Label>Working Days</Label><Input className="mt-2" type="number" min="0" value={form.workingDays} onChange={(e) => update("workingDays", e.target.value)} placeholder="22" /></div>
-                <div><Label>Final Allowance Days</Label><Input className="mt-2" type="number" min="0" value={form.finalAllowanceDays} onChange={(e) => update("finalAllowanceDays", e.target.value)} placeholder="20" /></div>
-                <div><Label>Shift Allowance (INR) / Day</Label><Input className="mt-2" type="number" min="0" value={form.allowancePerDay} onChange={(e) => update("allowancePerDay", e.target.value)} placeholder="500" /></div>
-                <div className="rounded-2xl bg-emerald-50 p-4"><Label>Total Shift Allowance (INR)</Label><div className="mt-1 text-3xl font-semibold text-emerald-700">₹{total.toLocaleString("en-IN")}</div></div>
-                <div className="md:col-span-2"><Label>Comments</Label><Textarea className="mt-2" value={form.comments} onChange={(e) => update("comments", e.target.value)} placeholder="Add exception, leave, holiday, or approval notes" /></div>
-              </div>
 
-              <div className="mt-6 flex flex-wrap justify-end gap-3">
-                <Button variant="outline" onClick={() => { setForm(initial); setMessage(""); }}>Clear</Button>
-                <Button onClick={saveEntry} className="bg-indigo-700 hover:bg-indigo-800"><Plus className="mr-2 h-4 w-4" />Add allowance entry</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+def read_sheet(sheet_name, dtype=None):
+    return pd.read_excel(
+        EXCEL_FILE,
+        sheet_name=sheet_name,
+        dtype=dtype,
+        engine="openpyxl",
+    )
 
-        <div className="space-y-6">
-          <Card className="rounded-2xl border-0 shadow-sm">
-            <CardHeader><CardTitle className="flex items-center gap-2 text-lg"><Calculator className="h-5 w-5 text-emerald-700" />Calculation</CardTitle></CardHeader>
-            <CardContent>
-              <div className="rounded-2xl bg-slate-900 p-5 text-white">
-                <div className="text-sm text-slate-300">Allowance days × Daily rate</div>
-                <div className="mt-2 text-xl">{Number(form.finalAllowanceDays) || 0} × ₹{(Number(form.allowancePerDay) || 0).toLocaleString("en-IN")}</div>
-                <div className="mt-4 border-t border-slate-700 pt-4 text-3xl font-semibold">₹{total.toLocaleString("en-IN")}</div>
-              </div>
-              <div className="mt-4 space-y-3 text-sm text-slate-600">
-                <div className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />Employee master lookup prevents repeated typing.</div>
-                <div className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />Read-only employee fields reduce accidental changes.</div>
-                <div className="flex gap-2"><CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />Amount is calculated automatically.</div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </main>
 
-      <section className="mx-auto max-w-7xl px-6 pb-10">
-        <Card className="overflow-hidden rounded-2xl border-0 shadow-sm">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100">
-            <div><CardTitle className="text-lg">Saved entries</CardTitle><p className="mt-1 text-sm text-slate-500">In production, these rows are written to AllowanceEntries.xlsx.</p></div>
-            <Button variant="outline" onClick={exportCsv} disabled={!entries.length}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
-          </CardHeader>
-          <CardContent className="p-0">
-            {entries.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-500">No entries yet. Add the first allowance record above.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr>{["Associate", "Product", "Shift", "Period", "Days", "Rate", "Total", ""].map((h) => <th key={h} className="px-5 py-3">{h}</th>)}</tr></thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {entries.map((e) => (
-                      <tr key={e.id} className="hover:bg-slate-50">
-                        <td className="px-5 py-4"><div className="font-medium">{e.associateName}</div><div className="text-xs text-slate-500">{e.associateId}</div></td>
-                        <td className="px-5 py-4">{e.product}</td>
-                        <td className="px-5 py-4"><Badge variant="secondary">{e.shift}</Badge></td>
-                        <td className="px-5 py-4">{e.fromDate} to {e.toDate}</td>
-                        <td className="px-5 py-4">{e.finalAllowanceDays}</td>
-                        <td className="px-5 py-4">₹{Number(e.allowancePerDay).toLocaleString("en-IN")}</td>
-                        <td className="px-5 py-4 font-semibold text-emerald-700">₹{e.totalAllowance.toLocaleString("en-IN")}</td>
-                        <td className="px-5 py-4"><Button variant="ghost" size="icon" onClick={() => setEntries((p) => p.filter((x) => x.id !== e.id))}><Trash2 className="h-4 w-4 text-rose-600" /></Button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-    </div>
-  );
-}
+def replace_sheet(sheet_name, dataframe):
+    with pd.ExcelWriter(
+        EXCEL_FILE,
+        engine="openpyxl",
+        mode="a",
+        if_sheet_exists="replace",
+    ) as writer:
+        dataframe.to_excel(writer, sheet_name=sheet_name, index=False)
+
+
+def load_employees():
+    df = read_sheet(EMPLOYEE_SHEET, dtype={"Associate ID": str})
+    df["Associate ID"] = df["Associate ID"].fillna("").astype(str).str.strip()
+    return df
+
+
+def load_shifts():
+    return read_sheet(SHIFT_SHEET)
+
+
+def load_entries():
+    df = read_sheet(ALLOWANCE_SHEET, dtype={"Associate ID": str})
+    if "Associate ID" in df.columns:
+        df["Associate ID"] = df["Associate ID"].fillna("").astype(str).str.strip()
+    return df
+
+
+def find_employee(associate_id):
+    value = str(associate_id).strip()
+    if not value:
+        return None
+
+    df = load_employees()
+    match = df[df["Associate ID"] == value]
+
+    if "Active" in match.columns:
+        match = match[
+            match["Active"].fillna("Yes").astype(str).str.strip().str.lower() == "yes"
+        ]
+
+    if match.empty:
+        return None
+    return match.iloc[0].to_dict()
+
+
+def calculate_weekdays(from_date, to_date):
+    if from_date > to_date:
+        return 0
+    dates = pd.date_range(start=from_date, end=to_date, freq="D")
+    return sum(item.weekday() < 5 for item in dates)
+
+
+def duplicate_exists(associate_id, from_date, to_date, shift):
+    df = load_entries()
+    if df.empty:
+        return False
+
+    duplicate = df[
+        (df["Associate ID"].astype(str).str.strip() == str(associate_id).strip())
+        & (df["From Date"].astype(str).str.strip() == str(from_date))
+        & (df["To Date"].astype(str).str.strip() == str(to_date))
+        & (df["Shift"].astype(str).str.strip() == str(shift).strip())
+    ]
+    return not duplicate.empty
+
+
+def save_entry(entry):
+    current = load_entries()
+    updated = pd.concat(
+        [current, pd.DataFrame([entry], columns=ALLOWANCE_COLUMNS)],
+        ignore_index=True,
+    )
+    replace_sheet(ALLOWANCE_SHEET, updated)
+
+
+def excel_download(dataframe, sheet_name):
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        dataframe.to_excel(writer, sheet_name=sheet_name, index=False)
+    output.seek(0)
+    return output.getvalue()
+
+
+try:
+    create_backend()
+except Exception as error:
+    st.error(f"Unable to initialize Excel backend: {error}")
+    st.stop()
+
+if "selected_employee" not in st.session_state:
+    st.session_state.selected_employee = None
+
+st.title("💰 Shift Allowance Management")
+st.caption("Employee lookup, allowance calculation, Excel storage and reporting")
+
+entry_tab, report_tab, employee_tab, shift_tab = st.tabs(
+    ["Allowance Entry", "Allowance Report", "Employee Master", "Shift Rate Master"]
+)
+
+with entry_tab:
+    st.subheader("Find Employee")
+    search_col, button_col = st.columns([4, 1], vertical_alignment="bottom")
+
+    with search_col:
+        associate_id_input = st.text_input(
+            "Associate ID",
+            placeholder="Enter Associate ID, for example 100101",
+        )
+
+    with button_col:
+        search_clicked = st.button(
+            "Search Employee",
+            type="primary",
+            width="stretch",
+        )
+
+    if search_clicked:
+        employee = find_employee(associate_id_input)
+        if employee is None:
+            st.session_state.selected_employee = None
+            st.error("Associate ID was not found or the employee is inactive.")
+        else:
+            st.session_state.selected_employee = employee
+            st.success("Employee details loaded successfully.")
+
+    employee = st.session_state.selected_employee
+
+    if employee is None:
+        st.info("Search for an employee to begin allowance entry.")
+    else:
+        left, right = st.columns(2)
+        with left:
+            st.text_input("Associate Name", value=str(employee.get("Associate Name", "")), disabled=True)
+            st.text_input("Email", value=str(employee.get("Email", "")), disabled=True)
+        with right:
+            st.text_input("Manager Name", value=str(employee.get("Manager Name", "")), disabled=True)
+            st.text_input("Product", value=str(employee.get("Product", "")), disabled=True)
+
+        st.divider()
+        st.subheader("Allowance Details")
+
+        shifts = load_shifts()
+        active_shifts = shifts[
+            shifts["Active"].fillna("Yes").astype(str).str.strip().str.lower() == "yes"
+        ].copy()
+
+        if active_shifts.empty:
+            st.error("No active shifts are configured in Shift Rate Master.")
+        else:
+            shift_names = active_shifts["Shift"].dropna().astype(str).tolist()
+            selected_shift = st.selectbox("Shift (As per Infinite)", shift_names)
+            shift_row = active_shifts[active_shifts["Shift"] == selected_shift].iloc[0]
+
+            default_timing = str(shift_row.get("Office Timing", ""))
+            default_rate = float(shift_row.get("Allowance INR Per Day", 0) or 0)
+
+            date_col1, date_col2 = st.columns(2)
+            with date_col1:
+                from_date = st.date_input("From Date", value=date.today())
+            with date_col2:
+                to_date = st.date_input("To Date", value=date.today())
+
+            calculated_days = calculate_weekdays(from_date, to_date)
+
+            form_col1, form_col2 = st.columns(2)
+            with form_col1:
+                office_timing = st.text_input("Office Timing", value=default_timing)
+                working_days = st.number_input(
+                    "Working Days",
+                    min_value=0,
+                    max_value=366,
+                    value=int(calculated_days),
+                    step=1,
+                )
+            with form_col2:
+                final_days = st.number_input(
+                    "Final Allowance Days",
+                    min_value=0,
+                    max_value=366,
+                    value=int(calculated_days),
+                    step=1,
+                )
+                allowance_rate = st.number_input(
+                    "Shift Allowance (INR) / Day",
+                    min_value=0.0,
+                    value=default_rate,
+                    step=50.0,
+                    format="%.2f",
+                )
+
+            comments = st.text_area("Comments")
+            submitted_by = st.text_input("Submitted By")
+            total = float(final_days) * float(allowance_rate)
+            st.metric("Total Shift Allowance (INR)", f"₹{total:,.2f}")
+
+            save_clicked = st.button(
+                "Save Allowance Entry",
+                type="primary",
+                width="stretch",
+            )
+
+            if save_clicked:
+                errors = []
+                calendar_days = (to_date - from_date).days + 1
+
+                if not office_timing.strip():
+                    errors.append("Office Timing is required.")
+                if from_date > to_date:
+                    errors.append("From Date cannot be later than To Date.")
+                if working_days > calendar_days:
+                    errors.append("Working Days cannot exceed the selected calendar period.")
+                if final_days > working_days:
+                    errors.append("Final Allowance Days cannot exceed Working Days.")
+                if final_days <= 0:
+                    errors.append("Final Allowance Days must be greater than zero.")
+                if not submitted_by.strip():
+                    errors.append("Submitted By is required.")
+                if duplicate_exists(
+                    employee["Associate ID"], from_date, to_date, selected_shift
+                ):
+                    errors.append("A duplicate entry exists for this employee, date range and shift.")
+
+                if errors:
+                    for error in errors:
+                        st.error(error)
+                else:
+                    entry = {
+                        "Entry ID": str(uuid.uuid4())[:8].upper(),
+                        "Submitted Date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                        "Submitted By": submitted_by.strip(),
+                        "Associate ID": str(employee.get("Associate ID", "")),
+                        "Associate Name": str(employee.get("Associate Name", "")),
+                        "Email": str(employee.get("Email", "")),
+                        "Manager Name": str(employee.get("Manager Name", "")),
+                        "Product": str(employee.get("Product", "")),
+                        "Office Timing": office_timing.strip(),
+                        "Shift": selected_shift,
+                        "From Date": str(from_date),
+                        "To Date": str(to_date),
+                        "Working Days": int(working_days),
+                        "Comments": comments.strip(),
+                        "Final Allowance Days": int(final_days),
+                        "Shift Allowance INR Per Day": float(allowance_rate),
+                        "Total Shift Allowance INR": total,
+                        "Status": "Submitted",
+                    }
+                    try:
+                        save_entry(entry)
+                        st.success("Allowance entry saved successfully.")
+                    except PermissionError:
+                        st.error("Close allowance_backend.xlsx and submit again.")
+                    except Exception as error:
+                        st.error(f"Unable to save entry: {error}")
+
+with report_tab:
+    st.subheader("Allowance Report")
+    entries = load_entries()
+
+    if entries.empty:
+        st.info("No allowance entries are available.")
+    else:
+        amount = pd.to_numeric(
+            entries["Total Shift Allowance INR"], errors="coerce"
+        ).fillna(0)
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Records", len(entries))
+        m2.metric("Employees", entries["Associate ID"].astype(str).nunique())
+        m3.metric("Total Allowance", f"₹{amount.sum():,.2f}")
+
+        search = st.text_input("Search Report")
+        filtered = entries.copy()
+
+        if search.strip():
+            value = search.strip().lower()
+            columns = [
+                "Associate ID", "Associate Name", "Email",
+                "Manager Name", "Product", "Shift", "Submitted By"
+            ]
+            mask = pd.Series(False, index=filtered.index)
+            for column in columns:
+                mask = mask | filtered[column].fillna("").astype(str).str.lower().str.contains(
+                    value, regex=False
+                )
+            filtered = filtered[mask]
+
+        st.dataframe(filtered, width="stretch", hide_index=True)
+        st.download_button(
+            "Download Excel Report",
+            data=excel_download(filtered, "AllowanceReport"),
+            file_name=f"Shift_Allowance_Report_{date.today()}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+
+with employee_tab:
+    st.subheader("Employee Master")
+    employees = load_employees()
+
+    edited_employees = st.data_editor(
+        employees,
+        width="stretch",
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "Active": st.column_config.SelectboxColumn(
+                "Active", options=["Yes", "No"], required=True
+            )
+        },
+    )
+
+    if st.button("Save Employee Master", type="primary"):
+        edited_employees["Associate ID"] = (
+            edited_employees["Associate ID"].fillna("").astype(str).str.strip()
+        )
+
+        if (edited_employees["Associate ID"] == "").any():
+            st.error("Associate ID cannot be blank.")
+        elif edited_employees["Associate ID"].duplicated().any():
+            st.error("Duplicate Associate IDs are not allowed.")
+        else:
+            try:
+                replace_sheet(EMPLOYEE_SHEET, edited_employees[EMPLOYEE_COLUMNS])
+                st.session_state.selected_employee = None
+                st.success("Employee Master saved successfully.")
+                st.rerun()
+            except PermissionError:
+                st.error("Close allowance_backend.xlsx and save again.")
+
+with shift_tab:
+    st.subheader("Shift Rate Master")
+    shifts = load_shifts()
+
+    edited_shifts = st.data_editor(
+        shifts,
+        width="stretch",
+        hide_index=True,
+        num_rows="dynamic",
+        column_config={
+            "Allowance INR Per Day": st.column_config.NumberColumn(
+                "Allowance INR Per Day",
+                min_value=0.0,
+                step=50.0,
+                format="₹%.2f",
+                required=True,
+            ),
+            "Active": st.column_config.SelectboxColumn(
+                "Active", options=["Yes", "No"], required=True
+            ),
+        },
+    )
+
+    if st.button("Save Shift Rate Master", type="primary"):
+        edited_shifts["Shift"] = edited_shifts["Shift"].fillna("").astype(str).str.strip()
+        rates = pd.to_numeric(
+            edited_shifts["Allowance INR Per Day"], errors="coerce"
+        )
+
+        if (edited_shifts["Shift"] == "").any():
+            st.error("Shift name cannot be blank.")
+        elif edited_shifts["Shift"].str.lower().duplicated().any():
+            st.error("Duplicate shift names are not allowed.")
+        elif rates.isna().any() or (rates < 0).any():
+            st.error("Allowance rate must be a valid value of zero or greater.")
+        else:
+            try:
+                replace_sheet(SHIFT_SHEET, edited_shifts[SHIFT_COLUMNS])
+                st.success("Shift Rate Master saved successfully.")
+                st.rerun()
+            except PermissionError:
+                st.error("Close allowance_backend.xlsx and save again.")
+
+st.divider()
+st.warning(
+    "Important: Excel storage is suitable for local testing. On Streamlit Community Cloud, "
+    "local file changes are not guaranteed to persist after an app restart or redeployment. "
+    "Use SharePoint, Azure SQL, PostgreSQL or another shared database for production data."
+)
