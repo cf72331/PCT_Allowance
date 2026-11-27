@@ -471,10 +471,3 @@ with shift_tab:
                 st.rerun()
             except PermissionError:
                 st.error("Close allowance_backend.xlsx and save again.")
-
-st.divider()
-st.warning(
-    "Important: Excel storage is suitable for local testing. On Streamlit Community Cloud, "
-    "local file changes are not guaranteed to persist after an app restart or redeployment. "
-    "Use SharePoint, Azure SQL, PostgreSQL or another shared database for production data."
-)
