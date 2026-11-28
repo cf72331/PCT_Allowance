@@ -690,6 +690,15 @@ st.markdown(
 )
 
 
+# Admin access is determined from the employee selected in Find Employee.
+selected_access_employee = st.session_state.selected_employee
+selected_access_id = (
+    str(selected_access_employee.get("Associate ID", "")).strip()
+    if selected_access_employee
+    else ""
+)
+is_privileged_user = selected_access_id in PRIVILEGED_EMPLOYEE_IDS
+
 # =========================================================
 # NAVIGATION TABS
 # =========================================================
