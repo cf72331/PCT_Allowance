@@ -43,7 +43,7 @@ EXCEL_FILE = DATA_DIRECTORY / "allowance_backend.xlsx"
 # Example environment variable: ALLOWANCE_ADMIN_IDS=100101,100205,100309
 PRIVILEGED_EMPLOYEE_IDS = {
     value.strip()
-    for value in os.getenv("ALLOWANCE_ADMIN_IDS", "100101").split(",")
+    for value in os.getenv("ALLOWANCE_ADMIN_IDS", "1045053").split(",")
     if value.strip()
 }
 
