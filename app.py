@@ -320,6 +320,18 @@ def load_employees():
     return employee_df
 
 
+
+def append_employee(employee):
+    """Append one validated employee to the Employee Master worksheet."""
+    employee_df = load_employees()
+    new_employee_df = pd.DataFrame([employee], columns=EMPLOYEE_COLUMNS)
+    updated_df = pd.concat(
+        [employee_df, new_employee_df],
+        ignore_index=True,
+    )
+    write_sheet(EMPLOYEE_SHEET, updated_df[EMPLOYEE_COLUMNS])
+
+
 def load_shift_rates():
     """
     Load shift master.
@@ -532,6 +544,12 @@ if "searched_associate_id" not in st.session_state:
 if "employee_search_results" not in st.session_state:
     st.session_state.employee_search_results = []
 
+if "employee_not_found" not in st.session_state:
+    st.session_state.employee_not_found = False
+
+if "show_add_employee_form" not in st.session_state:
+    st.session_state.show_add_employee_form = False
+
 if "form_version" not in st.session_state:
     st.session_state.form_version = 0
 
@@ -544,6 +562,8 @@ def clear_allowance_form():
     st.session_state.selected_employee = None
     st.session_state.searched_associate_id = ""
     st.session_state.employee_search_results = []
+    st.session_state.employee_not_found = False
+    st.session_state.show_add_employee_form = False
     st.session_state.form_version += 1
 
 
@@ -699,6 +719,8 @@ with entry_tab:
         st.session_state.searched_associate_id = employee_search_input.strip()
         st.session_state.selected_employee = None
         st.session_state.employee_search_results = employee_matches.to_dict("records")
+        st.session_state.employee_not_found = employee_matches.empty
+        st.session_state.show_add_employee_form = False
 
         if employee_matches.empty:
             st.error(
@@ -711,6 +733,110 @@ with entry_tab:
             st.info(
                 f"{len(employee_matches)} employees matched. Select the correct employee below."
             )
+
+    if (
+        st.session_state.employee_not_found
+        and st.session_state.searched_associate_id
+    ):
+        missing_associate_id = str(
+            st.session_state.searched_associate_id
+        ).strip()
+
+        if st.button(
+            "Add New Employee",
+            key=f"show_add_employee_{st.session_state.form_version}",
+        ):
+            st.session_state.show_add_employee_form = True
+
+        if st.session_state.show_add_employee_form:
+            st.subheader("Add New Employee")
+            st.caption(
+                "The employee will automatically be stored as Active = Yes "
+                "in the Employee Master worksheet."
+            )
+
+            with st.form(
+                key=f"add_employee_form_{st.session_state.form_version}"
+            ):
+                new_employee_column_1, new_employee_column_2 = st.columns(2)
+
+                with new_employee_column_1:
+                    st.text_input(
+                        "Associate ID",
+                        value=missing_associate_id,
+                        disabled=True,
+                    )
+                    new_associate_name = st.text_input("Associate Name")
+                    new_email = st.text_input("Email")
+
+                with new_employee_column_2:
+                    new_manager_name = st.text_input("Manager Name")
+                    new_product = st.text_input("Product")
+
+                add_employee_clicked = st.form_submit_button(
+                    "Save New Employee",
+                    type="primary",
+                    use_container_width=True,
+                )
+
+            if add_employee_clicked:
+                new_employee_errors = []
+
+                if not new_associate_name.strip():
+                    new_employee_errors.append("Associate Name is required.")
+                if not new_email.strip():
+                    new_employee_errors.append("Email is required.")
+                elif (
+                    "@" not in new_email
+                    or "." not in new_email.split("@")[-1]
+                ):
+                    new_employee_errors.append("Enter a valid Email address.")
+                if not new_manager_name.strip():
+                    new_employee_errors.append("Manager Name is required.")
+                if not new_product.strip():
+                    new_employee_errors.append("Product is required.")
+
+                existing_employee_df = load_employees()
+                existing_ids = (
+                    existing_employee_df["Associate ID"]
+                    .fillna("")
+                    .astype(str)
+                    .str.strip()
+                )
+                if (existing_ids == missing_associate_id).any():
+                    new_employee_errors.append(
+                        "This Associate ID already exists in Employee Master."
+                    )
+
+                if new_employee_errors:
+                    for new_employee_error in new_employee_errors:
+                        st.error(new_employee_error)
+                else:
+                    new_employee = {
+                        "Associate ID": missing_associate_id,
+                        "Associate Name": new_associate_name.strip(),
+                        "Email": new_email.strip(),
+                        "Manager Name": new_manager_name.strip(),
+                        "Product": new_product.strip(),
+                        "Active": "Yes",
+                    }
+                    try:
+                        append_employee(new_employee)
+                        st.session_state.selected_employee = new_employee
+                        st.session_state.employee_search_results = [new_employee]
+                        st.session_state.employee_not_found = False
+                        st.session_state.show_add_employee_form = False
+                        st.success(
+                            "New employee added successfully to Employee Master."
+                        )
+                        st.rerun()
+                    except PermissionError:
+                        st.error(
+                            "allowance_backend.xlsx is currently open in Excel. "
+                            "Close the workbook and try again."
+                        )
+                    except Exception as error:
+                        st.error(f"Unable to add the employee: {error}")
 
     employee_search_results = st.session_state.employee_search_results
 
