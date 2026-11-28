@@ -375,62 +375,19 @@ def append_allowance_entry(entry):
 
 
 def find_employees(search_text):
-    """
-    Find active employees by exact/partial Associate ID or Associate Name.
-    Returns a DataFrame because a partial name can match multiple employees.
-    """
-
+    """Find one active employee by exact Associate ID only."""
     search_value = str(search_text).strip()
-
     if not search_value:
         return pd.DataFrame(columns=EMPLOYEE_COLUMNS)
 
     employee_df = load_employees()
-
     if "Active" in employee_df.columns:
         employee_df = employee_df[
-            employee_df["Active"]
-            .fillna("Yes")
-            .astype(str)
-            .str.strip()
-            .str.lower()
-            == "yes"
+            employee_df["Active"].fillna("Yes").astype(str).str.strip().str.lower() == "yes"
         ].copy()
 
-    associate_id_series = (
-        employee_df["Associate ID"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-    )
-    associate_name_series = (
-        employee_df["Associate Name"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-    )
-
-    search_lower = search_value.lower()
-    exact_id_mask = associate_id_series.str.lower() == search_lower
-
-    # Prefer an exact employee-ID match. Otherwise allow partial ID/name search.
-    if exact_id_mask.any():
-        return employee_df[exact_id_mask].copy()
-
-    search_mask = (
-        associate_id_series.str.lower().str.contains(
-            search_lower,
-            na=False,
-            regex=False,
-        )
-        | associate_name_series.str.lower().str.contains(
-            search_lower,
-            na=False,
-            regex=False,
-        )
-    )
-
-    return employee_df[search_mask].copy()
+    associate_id_series = employee_df["Associate ID"].fillna("").astype(str).str.strip()
+    return employee_df[associate_id_series == search_value].copy()
 
 def duplicate_entry_exists(
     associate_id,
@@ -699,41 +656,6 @@ with st.sidebar:
 
     st.divider()
 
-    st.write("**Access control**")
-    current_access_id = st.text_input(
-        "Your Employee ID",
-        placeholder="Enter your employee ID",
-        help=(
-            "Allowance Entry is available to all users. Reports and master "
-            "tabs are shown only to employee IDs configured as administrators."
-        ),
-        key="current_access_id",
-    ).strip()
-    is_privileged_user = current_access_id in PRIVILEGED_EMPLOYEE_IDS
-
-    if current_access_id:
-        if is_privileged_user:
-            st.success("Administrator access enabled.")
-        else:
-            st.info("Standard access: Allowance Entry only.")
-
-    st.divider()
-
-    if EXCEL_FILE.exists() and is_privileged_user:
-
-        with open(EXCEL_FILE, "rb") as backend_file:
-
-            st.download_button(
-                label="Download Complete Backend",
-                data=backend_file.read(),
-                file_name="allowance_backend.xlsx",
-                mime=(
-                    "application/vnd.openxmlformats-officedocument."
-                    "spreadsheetml.sheet"
-                ),
-                use_container_width=True,
-            )
-
     if st.button(
         "Clear Current Entry",
         use_container_width=True,
@@ -761,6 +683,15 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+
+# Admin access is derived only from the exact Associate ID selected through Find Employee.
+selected_access_employee = st.session_state.selected_employee
+selected_access_id = (
+    str(selected_access_employee.get("Associate ID", "")).strip()
+    if selected_access_employee
+    else ""
+)
+is_privileged_user = selected_access_id in PRIVILEGED_EMPLOYEE_IDS
 
 # =========================================================
 # NAVIGATION TABS
@@ -794,9 +725,9 @@ with entry_tab:
 
     with search_column:
         employee_search_input = st.text_input(
-            "Associate ID or Associate Name",
+            "Associate ID",
             value=st.session_state.searched_associate_id,
-            placeholder="Enter employee ID or full/partial employee name",
+            placeholder="Enter Associate ID",
             key=f"associate_search_{st.session_state.form_version}",
         )
 
@@ -815,45 +746,21 @@ with entry_tab:
 
         if employee_matches.empty:
             st.error(
-                "No active employee matched the Associate ID or Associate Name."
+                "No active employee matched the Associate ID."
             )
         elif len(employee_matches) == 1:
             st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
-            st.success("Employee information loaded successfully.")
-        else:
-            st.info(
-                f"{len(employee_matches)} employees matched. Select the correct employee below."
-            )
+            # Rerun so navigation is recalculated immediately for an admin Associate ID.
+            st.rerun()
 
     employee_search_results = st.session_state.employee_search_results
-
-    if len(employee_search_results) > 1:
-        employee_options = {
-            (
-                f"{row.get('Associate ID', '')} - "
-                f"{row.get('Associate Name', '')}"
-            ): row
-            for row in employee_search_results
-        }
-        selected_employee_label = st.selectbox(
-            "Matching Employees",
-            options=list(employee_options.keys()),
-            key=f"employee_match_{st.session_state.form_version}",
-        )
-        if st.button(
-            "Use Selected Employee",
-            use_container_width=False,
-            key=f"use_employee_{st.session_state.form_version}",
-        ):
-            st.session_state.selected_employee = employee_options[selected_employee_label]
-            st.success("Employee information loaded successfully.")
 
     selected_employee = st.session_state.selected_employee
 
     if selected_employee is None:
 
         st.info(
-            "Enter an Associate ID or Associate Name and select Search Employee."
+            "Enter an Associate ID and select Search Employee."
         )
 
     else:
@@ -1239,6 +1146,16 @@ if is_privileged_user:
     with report_tab:
 
         st.subheader("Allowance Report")
+
+        if EXCEL_FILE.exists():
+            with open(EXCEL_FILE, "rb") as backend_file:
+                st.download_button(
+                    label="Download Complete Backend",
+                    data=backend_file.read(),
+                    file_name="allowance_backend.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    use_container_width=False,
+                )
 
         try:
 
