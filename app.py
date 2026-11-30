@@ -47,6 +47,14 @@ PRIVILEGED_EMPLOYEE_IDS = {
     if value.strip()
 }
 
+# Comma-separated access-only IDs stored in Streamlit Secrets.
+# These IDs do not need to exist in Employee Master.
+SUPER_ADMIN_IDS = {
+    value.strip()
+    for value in str(st.secrets.get("SUPER_ADMIN_IDS", "")).split(",")
+    if value.strip()
+}
+
 EMPLOYEE_SHEET = "Employees"
 SHIFT_RATE_SHEET = "ShiftRates"
 ALLOWANCE_SHEET = "AllowanceEntries"
@@ -667,8 +675,7 @@ st.markdown(
 
 # Access is based only on the current Associate ID lookup.
 current_lookup_id = str(st.session_state.searched_associate_id).strip()
-is_super_admin = bool(current_lookup_id) and current_lookup_id in SUPER_ADMIN_IDS
-is_privileged_user = is_super_admin or current_lookup_id in PRIVILEGED_EMPLOYEE_IDS
+is_privileged_user = current_lookup_id in PRIVILEGED_EMPLOYEE_IDS
 
 # =========================================================
 # NAVIGATION TABS
@@ -716,31 +723,24 @@ with entry_tab:
         )
 
     if search_clicked:
-        entered_id = employee_search_input.strip()
-        st.session_state.searched_associate_id = entered_id
+        employee_matches = find_employees(employee_search_input)
+        st.session_state.searched_associate_id = employee_search_input.strip()
         st.session_state.selected_employee = None
-        st.session_state.employee_search_results = []
-        st.session_state.employee_not_found = False
+        st.session_state.employee_search_results = employee_matches.to_dict("records")
+        st.session_state.employee_not_found = employee_matches.empty
         st.session_state.show_add_employee_form = False
 
-        if entered_id in SUPER_ADMIN_IDS:
-            # Super Admin IDs are access-only IDs and intentionally do not
-            # require an Employee Master record.
+        if employee_matches.empty:
+            st.error(
+                "No active employee matched the Associate ID."
+            )
+        elif len(employee_matches) == 1:
+            st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
             st.rerun()
         else:
-            employee_matches = find_employees(entered_id)
-            st.session_state.employee_search_results = employee_matches.to_dict("records")
-            st.session_state.employee_not_found = employee_matches.empty
-
-            if employee_matches.empty:
-                st.error("No active employee matched the Associate ID.")
-            elif len(employee_matches) == 1:
-                st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
-                st.rerun()
-            else:
-                st.info(
-                    f"{len(employee_matches)} employees matched. Select the correct employee below."
-                )
+            st.info(
+                f"{len(employee_matches)} employees matched. Select the correct employee below."
+            )
 
     if (
         st.session_state.employee_not_found
@@ -870,19 +870,12 @@ with entry_tab:
             st.success("Employee information loaded successfully.")
 
     selected_employee = st.session_state.selected_employee
-    active_lookup_id = str(st.session_state.searched_associate_id).strip()
-    active_super_admin = bool(active_lookup_id) and active_lookup_id in SUPER_ADMIN_IDS
 
     if selected_employee is None:
-        if active_super_admin:
-            st.success(
-                "Super Admin access enabled. Use the administrative tabs above. "
-                "This access ID is intentionally not stored in Employee Master."
-            )
-        else:
-            st.info(
-                "Enter an Associate ID and select Search Employee."
-            )
+
+        st.info(
+            "Enter an Associate ID and select Search Employee."
+        )
 
     else:
 
