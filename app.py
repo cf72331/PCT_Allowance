@@ -60,6 +60,7 @@ EMPLOYEE_COLUMNS = [
     "Fiserv Emp ID",
     "Employee Business Title",
     "Fiserv BU Name",
+    "Gender",
     "Email",
     "Manager Name",
     "Product",
@@ -87,6 +88,7 @@ TABLE_CONFIG = {
             "Fiserv Emp ID": "fiserv_emp_id",
             "Employee Business Title": "employee_business_title",
             "Fiserv BU Name": "fiserv_bu_name",
+            "Gender": "gender",
             "Email": "email",
             "Manager Name": "manager_name",
             "Product": "product",
@@ -540,6 +542,10 @@ with entry_tab:
 
                 with new_employee_column_2:
                     new_fiserv_bu_name = st.text_input("Fiserv BU Name")
+                    new_gender = st.selectbox(
+                        "Gender",
+                        options=["Male", "Female", "Other"],
+                    )
                     new_email = st.text_input("Email")
                     new_manager_name = st.text_input("Manager Name")
                     new_product = st.text_input("Product")
@@ -597,6 +603,7 @@ with entry_tab:
                         "Fiserv Emp ID": new_fiserv_emp_id.strip(),
                         "Employee Business Title": new_employee_business_title.strip(),
                         "Fiserv BU Name": new_fiserv_bu_name.strip(),
+                        "Gender": new_gender,
                         "Email": new_email.strip(),
                         "Manager Name": new_manager_name.strip(),
                         "Product": new_product.strip(),
@@ -1366,6 +1373,10 @@ if is_privileged_user:
                     ),
                     "Fiserv BU Name": st.column_config.TextColumn(
                         "Fiserv BU Name",
+                    ),
+                    "Gender": st.column_config.SelectboxColumn(
+                        "Gender",
+                        options=["Male", "Female", "Other"],
                     ),
                     "Email": st.column_config.TextColumn(
                         "Email",
