@@ -1180,7 +1180,7 @@ if is_privileged_user:
 
                 st.divider()
 
-                filter_column_1, filter_column_2, filter_column_3 = st.columns(3)
+                filter_column_1, filter_column_2, filter_column_3, filter_column_4 = st.columns(4)
 
                 with filter_column_1:
 
@@ -1224,6 +1224,12 @@ if is_privileged_user:
                         "Shift",
                         options=shift_options,
                     )
+
+                with filter_column_4:
+                    month_order = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+                    available_months = set(allowance_df["Month"].dropna().astype(str).str.strip().tolist())
+                    month_options = ["All"] + [month for month in month_order if month in available_months]
+                    selected_month = st.selectbox("Month", options=month_options)
 
                 filtered_df = allowance_df.copy()
 
@@ -1276,6 +1282,11 @@ if is_privileged_user:
 
                     filtered_df = filtered_df[
                         filtered_df["Shift"] == selected_report_shift
+                    ]
+
+                if selected_month != "All":
+                    filtered_df = filtered_df[
+                        filtered_df["Month"].fillna("").astype(str).str.strip() == selected_month
                     ]
 
                 st.write(
