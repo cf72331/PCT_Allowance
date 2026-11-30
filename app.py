@@ -288,6 +288,91 @@ def create_excel_download(dataframe, sheet_name):
     output.seek(0)
     return output.getvalue()
 
+
+def create_combined_excel_download(allowance_dataframe, employee_dataframe):
+    """Create the requested combined Employee Master and Allowance Excel report."""
+    allowance_export = allowance_dataframe.copy()
+    employee_export = employee_dataframe.copy()
+
+    for dataframe in (allowance_export, employee_export):
+        dataframe["Associate ID"] = (
+            dataframe["Associate ID"].fillna("").astype(str).str.strip()
+        )
+
+    # Fiserv Emp ID is sourced from Employee Master using Associate ID.
+    employee_lookup = employee_export[["Associate ID", "Fiserv Emp ID"]].drop_duplicates(
+        subset=["Associate ID"], keep="last"
+    )
+    combined_dataframe = allowance_export.merge(
+        employee_lookup,
+        on="Associate ID",
+        how="left",
+    )
+
+    from_dates = combined_dataframe["From Date"].fillna("").astype(str).str.strip()
+    to_dates = combined_dataframe["To Date"].fillna("").astype(str).str.strip()
+    combined_dataframe["Allowance Date"] = from_dates + " -> " + to_dates
+
+    export_dataframe = combined_dataframe[
+        [
+            "Project Name",
+            "Associate ID",
+            "Fiserv Emp ID",
+            "Associate Name",
+            "Allowance Date",
+            "Month",
+            "Shift",
+            "Total Shift Allowance INR",
+            "Clarity PR#/INC#/CHG",
+            "Comments",
+            "Submitted Date",
+            "Submitted By",
+        ]
+    ].copy()
+
+    export_dataframe.rename(
+        columns={
+            "Associate ID": "Infinite Emp#",
+            "Associate Name": "Employee Name",
+            "Shift": "Type of Expense",
+            "Total Shift Allowance INR": "Total Amount",
+            "Comments": "Remarks",
+            "Submitted Date": "Date of Submission",
+        },
+        inplace=True,
+    )
+
+    output = BytesIO()
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        export_dataframe.to_excel(writer, index=False, sheet_name="Combined Report")
+        worksheet = writer.book["Combined Report"]
+        header_fill = PatternFill(fill_type="solid", fgColor="ADD8E6")
+        header_font = Font(bold=True, color="000000")
+        header_alignment = Alignment(horizontal="center", vertical="center")
+
+        for cell in worksheet[1]:
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = header_alignment
+
+        worksheet.freeze_panes = "A2"
+        worksheet.auto_filter.ref = worksheet.dimensions
+
+        for column_cells in worksheet.columns:
+            maximum_length = max(
+                len(str(cell.value)) if cell.value is not None else 0
+                for cell in column_cells
+            )
+            column_letter = get_column_letter(column_cells[0].column)
+            worksheet.column_dimensions[column_letter].width = min(maximum_length + 2, 40)
+
+        total_amount_column = export_dataframe.columns.get_loc("Total Amount") + 1
+        for row_number in range(2, worksheet.max_row + 1):
+            worksheet.cell(row=row_number, column=total_amount_column).number_format = '#,##0.00'
+
+    output.seek(0)
+    return output.getvalue()
+
 # =========================================================
 # INITIALIZE SUPABASE CONNECTION
 # =========================================================
@@ -1309,6 +1394,26 @@ if is_privileged_user:
                     data=report_download,
                     file_name=(
                         "Shift_Allowance_Report_"
+                        f"{date.today()}.xlsx"
+                    ),
+                    mime=(
+                        "application/vnd.openxmlformats-officedocument."
+                        "spreadsheetml.sheet"
+                    ),
+                )
+
+
+                employee_master_for_export = load_employees()
+                combined_report_download = create_combined_excel_download(
+                    filtered_df,
+                    employee_master_for_export,
+                )
+
+                st.download_button(
+                    label="Download Combined Employee & Allowance Report",
+                    data=combined_report_download,
+                    file_name=(
+                        "Combined_Employee_Allowance_Report_"
                         f"{date.today()}.xlsx"
                     ),
                     mime=(
