@@ -17,7 +17,7 @@ from openpyxl.utils import get_column_letter
 # =========================================================
 
 st.set_page_config(
-    page_title="Shift Allowance Management",
+    page_title="Allowance Management",
     page_icon="💰",
     layout="wide",
     initial_sidebar_state="expanded",
