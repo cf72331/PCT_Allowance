@@ -290,7 +290,7 @@ def create_excel_download(dataframe, sheet_name):
 
 
 def create_combined_excel_download(allowance_dataframe, employee_dataframe):
-    """Create the requested combined Employee Master and Allowance Excel report."""
+    """Create the requested Breeze India Additional Expense Tracker report."""
     allowance_export = allowance_dataframe.copy()
     employee_export = employee_dataframe.copy()
 
@@ -299,10 +299,19 @@ def create_combined_excel_download(allowance_dataframe, employee_dataframe):
             dataframe["Associate ID"].fillna("").astype(str).str.strip()
         )
 
-    # Fiserv Emp ID is sourced from Employee Master using Associate ID.
-    employee_lookup = employee_export[["Associate ID", "Fiserv Emp ID"]].drop_duplicates(
-        subset=["Associate ID"], keep="last"
-    )
+    # Employee Master fields are merged using Associate ID.
+    employee_lookup = employee_export[
+        [
+            "Associate ID",
+            "Fiserv Emp ID",
+            "Employee Business Title",
+            "Fiserv BU Name",
+            "Manager Name",
+        ]
+    ].drop_duplicates(subset=["Associate ID"], keep="last")
+
+    # Avoid a duplicate Manager Name column from the Allowance Report.
+    allowance_export = allowance_export.drop(columns=["Manager Name"], errors="ignore")
     combined_dataframe = allowance_export.merge(
         employee_lookup,
         on="Associate ID",
@@ -319,6 +328,9 @@ def create_combined_excel_download(allowance_dataframe, employee_dataframe):
             "Associate ID",
             "Fiserv Emp ID",
             "Associate Name",
+            "Employee Business Title",
+            "Fiserv BU Name",
+            "Manager Name",
             "Allowance Date",
             "Month",
             "Shift",
@@ -334,6 +346,7 @@ def create_combined_excel_download(allowance_dataframe, employee_dataframe):
         columns={
             "Associate ID": "Infinite Emp#",
             "Associate Name": "Employee Name",
+            "Manager Name": "Infinite Manager Name",
             "Shift": "Type of Expense",
             "Total Shift Allowance INR": "Total Amount",
             "Comments": "Remarks",
@@ -341,11 +354,13 @@ def create_combined_excel_download(allowance_dataframe, employee_dataframe):
         },
         inplace=True,
     )
+    export_dataframe.insert(0, "S.No", range(1, len(export_dataframe) + 1))
 
+    sheet_name = "Breeze India Expense Tracker"
     output = BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        export_dataframe.to_excel(writer, index=False, sheet_name="Combined Report")
-        worksheet = writer.book["Combined Report"]
+        export_dataframe.to_excel(writer, index=False, sheet_name=sheet_name)
+        worksheet = writer.book[sheet_name]
         header_fill = PatternFill(fill_type="solid", fgColor="ADD8E6")
         header_font = Font(bold=True, color="000000")
         header_alignment = Alignment(horizontal="center", vertical="center")
@@ -1209,7 +1224,7 @@ if is_privileged_user:
 
     with report_tab:
 
-        st.subheader("Allowance Report")
+        st.subheader("Breeze India - Additional Expence Tracker")
 
         try:
 
@@ -1410,10 +1425,10 @@ if is_privileged_user:
                 )
 
                 st.download_button(
-                    label="Download Combined Employee & Allowance Report",
+                    label="Download Breeze India - Additional Expence Tracker",
                     data=combined_report_download,
                     file_name=(
-                        "Combined_Employee_Allowance_Report_"
+                        "Breeze India - Additional Expence Tracker - "
                         f"{date.today()}.xlsx"
                     ),
                     mime=(
