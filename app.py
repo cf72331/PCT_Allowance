@@ -74,7 +74,7 @@ SHIFT_TIMING_COLUMNS = ["Office Timing", "Allowance INR Per Day", "Active"]
 ALLOWANCE_COLUMNS = [
     "Entry ID", "Submitted Date", "Submitted By", "Associate ID", "Associate Name",
     "Email", "Manager Name", "Product", "Project Name", "Clarity PR#/INC#/CHG",
-    "Transportation", "Office Timing", "Shift", "From Date", "To Date",
+    "Transportation", "Office Timing", "Shift", "Month", "From Date", "To Date",
     "Working Days", "Comments", "Final Allowance Days",
     "Shift Allowance INR Per Day", "Total Shift Allowance INR", "Status",
 ]
@@ -115,7 +115,7 @@ TABLE_CONFIG = {
             "Project Name": "project_name",
             "Clarity PR#/INC#/CHG": "clarity_reference",
             "Transportation": "transportation",
-            "Office Timing": "office_timing", "Shift": "shift",
+            "Office Timing": "office_timing", "Shift": "shift", "Month": "month",
             "From Date": "from_date", "To Date": "to_date",
             "Working Days": "working_days", "Comments": "comments",
             "Final Allowance Days": "final_allowance_days",
@@ -1073,6 +1073,7 @@ with entry_tab:
                     "Transportation": transportation,
                     "Office Timing": office_timing.strip(),
                         "Shift": selected_shift,
+                        "Month": from_date.strftime("%B"),
                         "From Date": str(from_date),
                         "To Date": str(to_date),
                         "Working Days": int(working_days),
