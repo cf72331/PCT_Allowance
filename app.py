@@ -68,6 +68,8 @@ EMPLOYEE_COLUMNS = [
 SHIFT_RATE_COLUMNS = [
     "Shift", "Office Timing", "Allowance INR Per Day", "Active",
 ]
+SHIFT_TIMING_TABLE = "shift_timing_rates"
+SHIFT_TIMING_COLUMNS = ["Office Timing", "Allowance INR Per Day", "Active"]
 ALLOWANCE_COLUMNS = [
     "Entry ID", "Submitted Date", "Submitted By", "Associate ID", "Associate Name",
     "Email", "Manager Name", "Product", "Office Timing", "Shift", "From Date",
@@ -199,6 +201,29 @@ def append_employee(employee):
 
 def load_shift_rates():
     return read_sheet(SHIFT_RATE_SHEET)
+
+
+def load_shift_timing_rates():
+    response = get_supabase_client().table(SHIFT_TIMING_TABLE).select(
+        "office_timing,allowance_inr_per_day,active"
+    ).order("office_timing").execute()
+    return pd.DataFrame([{
+        "Office Timing": row.get("office_timing", ""),
+        "Allowance INR Per Day": row.get("allowance_inr_per_day", 0),
+        "Active": row.get("active", "Yes"),
+    } for row in (response.data or [])], columns=SHIFT_TIMING_COLUMNS)
+
+
+def write_shift_timing_rates(dataframe):
+    table = get_supabase_client().table(SHIFT_TIMING_TABLE)
+    records = [{
+        "office_timing": str(row.get("Office Timing", "")).strip(),
+        "allowance_inr_per_day": float(row.get("Allowance INR Per Day", 0) or 0),
+        "active": str(row.get("Active", "Yes")).strip() or "Yes",
+    } for row in dataframe.to_dict("records") if str(row.get("Office Timing", "")).strip()]
+    table.delete().neq("office_timing", "").execute()
+    if records:
+        table.insert(records).execute()
 
 
 def load_allowance_entries():
@@ -748,6 +773,21 @@ with entry_tab:
                 )
             )
 
+            is_shift_allowance = str(selected_shift).strip().lower() == "shift allowance"
+            if is_shift_allowance:
+                timing_df = load_shift_timing_rates()
+                timing_df = timing_df[timing_df["Active"].fillna("Yes").astype(str).str.lower() == "yes"]
+                if timing_df.empty:
+                    st.error("Add active Shift Allowance Office Timing rates in Shift Rate Master.")
+                    st.stop()
+                office_timing = st.selectbox(
+                    "Office Timing",
+                    options=timing_df["Office Timing"].astype(str).tolist(),
+                    key=f"shift_office_timing_{st.session_state.form_version}",
+                )
+                timing_row = timing_df[timing_df["Office Timing"] == office_timing].iloc[0]
+                default_office_timing = office_timing
+                default_allowance_rate = float(timing_row["Allowance INR Per Day"])
             is_weekend_allowance = (
                 str(selected_shift).strip().lower() == "weekend allowance"
             )
@@ -788,11 +828,14 @@ with entry_tab:
 
                 input_column_1, input_column_2 = st.columns(2)
                 with input_column_1:
-                    office_timing = st.text_input(
-                        "Office Timing",
-                        value=default_office_timing,
-                        key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
-                    )
+                    if is_shift_allowance:
+                        office_timing = default_office_timing
+                    else:
+                        office_timing = st.text_input(
+                            "Office Timing",
+                            value=default_office_timing,
+                            key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
+                        )
                     working_days = st.number_input(
                         "Working Days",
                         min_value=0,
@@ -883,7 +926,8 @@ with entry_tab:
                         value=float(default_allowance_rate),
                         step=50.0,
                         format="%.2f",
-                        key=f"allowance_rate_{selected_shift}_{st.session_state.form_version}",
+                        disabled=is_shift_allowance,
+                        key=f"allowance_rate_{selected_shift}_{default_office_timing}_{st.session_state.form_version}",
                     )
             comments = st.text_area(
                 "Comments",
@@ -1561,3 +1605,38 @@ if is_privileged_user:
             st.error(
                 f"Unable to load Shift Rate Master: {error}"
             )
+
+        st.divider()
+        st.subheader("Shift Allowance Office Timing Rates")
+        st.caption("Maintain one daily allowance rate for each Office Timing.")
+        try:
+            timing_df = load_shift_timing_rates()
+            edited_timing_df = st.data_editor(
+                timing_df, use_container_width=True, hide_index=True,
+                num_rows="dynamic",
+                column_config={
+                    "Office Timing": st.column_config.TextColumn("Office Timing", required=True),
+                    "Allowance INR Per Day": st.column_config.NumberColumn(
+                        "Allowance INR Per Day", min_value=0.0, step=50.0,
+                        format="₹%.2f", required=True
+                    ),
+                    "Active": st.column_config.SelectboxColumn(
+                        "Active", options=["Yes", "No"], required=True
+                    ),
+                }, key="shift_timing_rate_editor"
+            )
+            if st.button("Save Shift Allowance Timing Rates", type="primary"):
+                names = edited_timing_df["Office Timing"].fillna("").astype(str).str.strip()
+                errors = []
+                if (names == "").any(): errors.append("Office Timing cannot be blank.")
+                if names.str.lower().duplicated().any(): errors.append("Duplicate Office Timings are not allowed.")
+                rates = pd.to_numeric(edited_timing_df["Allowance INR Per Day"], errors="coerce")
+                if rates.isna().any() or (rates < 0).any(): errors.append("Rates must be zero or greater.")
+                if errors:
+                    for error in errors: st.error(error)
+                else:
+                    write_shift_timing_rates(edited_timing_df[SHIFT_TIMING_COLUMNS])
+                    st.success("Shift Allowance Office Timing rates saved successfully.")
+                    st.rerun()
+        except Exception as error:
+            st.error(f"Unable to load Shift Allowance Office Timing rates: {error}")
