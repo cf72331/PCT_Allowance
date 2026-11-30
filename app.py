@@ -596,7 +596,6 @@ with entry_tab:
         if active_super_admin:
             st.success(
                 "Super Admin access enabled. Administrative tabs are available above. "
-                "This access ID is intentionally not stored in Employee Master."
             )
         else:
             st.info(
@@ -609,7 +608,7 @@ with entry_tab:
             """
             <div class="employee-card">
                 Employee information was retrieved from the
-                persistent Employee Master in Supabase.
+                persistent Employee Master.
             </div>
             """,
             unsafe_allow_html=True,
