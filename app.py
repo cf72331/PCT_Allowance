@@ -856,7 +856,10 @@ with entry_tab:
                             "The initial value calculates Monday-to-Friday "
                             "days. Adjust it for holidays or other exceptions."
                         ),
-                        key=f"working_days_{st.session_state.form_version}",
+                        key=(
+                            f"working_days_{from_date}_{to_date}_"
+                            f"{st.session_state.form_version}"
+                        ),
                     )
                 with input_column_2:
                     final_allowance_days = st.number_input(
@@ -869,7 +872,10 @@ with entry_tab:
                             "Change this value when leave, holidays or "
                             "other exclusions apply."
                         ),
-                        key=f"final_days_{st.session_state.form_version}",
+                        key=(
+                            f"final_days_{from_date}_{to_date}_"
+                            f"{st.session_state.form_version}"
+                        ),
                     )
                     allowance_rate = st.number_input(
                         "Shift Allowance (INR) / Day",
