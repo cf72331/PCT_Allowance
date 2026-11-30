@@ -676,56 +676,20 @@ with entry_tab:
             unsafe_allow_html=True,
         )
 
+        # Complete Employee Master details shown read-only after Search Employee.
         employee_column_1, employee_column_2 = st.columns(2)
-
         with employee_column_1:
-
-            st.text_input(
-                "Associate Name",
-                value=str(
-                    selected_employee.get(
-                        "Associate Name",
-                        "",
-                    )
-                ),
-                disabled=True,
-            )
-
-            st.text_input(
-                "Email",
-                value=str(
-                    selected_employee.get(
-                        "Email",
-                        "",
-                    )
-                ),
-                disabled=True,
-            )
-
+            st.text_input("Associate ID", value=str(selected_employee.get("Associate ID", "")), disabled=True, key=f"display_associate_id_{st.session_state.form_version}")
+            st.text_input("Associate Name", value=str(selected_employee.get("Associate Name", "")), disabled=True, key=f"display_associate_name_{st.session_state.form_version}")
+            st.text_input("Fiserv Emp ID", value=str(selected_employee.get("Fiserv Emp ID", "")), disabled=True, key=f"display_fiserv_emp_id_{st.session_state.form_version}")
+            st.text_input("Employee Business Title", value=str(selected_employee.get("Employee Business Title", "")), disabled=True, key=f"display_business_title_{st.session_state.form_version}")
+            st.text_input("Active", value=str(selected_employee.get("Active", "")), disabled=True, key=f"display_active_{st.session_state.form_version}")
         with employee_column_2:
-
-            st.text_input(
-                "Manager Name",
-                value=str(
-                    selected_employee.get(
-                        "Manager Name",
-                        "",
-                    )
-                ),
-                disabled=True,
-            )
-
-            st.text_input(
-                "Product",
-                value=str(
-                    selected_employee.get(
-                        "Product",
-                        "",
-                    )
-                ),
-                disabled=True,
-            )
-
+            st.text_input("Fiserv BU Name", value=str(selected_employee.get("Fiserv BU Name", "")), disabled=True, key=f"display_bu_name_{st.session_state.form_version}")
+            st.text_input("Gender", value=str(selected_employee.get("Gender", "")), disabled=True, key=f"display_gender_{st.session_state.form_version}")
+            st.text_input("Email", value=str(selected_employee.get("Email", "")), disabled=True, key=f"display_email_{st.session_state.form_version}")
+            st.text_input("Manager Name", value=str(selected_employee.get("Manager Name", "")), disabled=True, key=f"display_manager_{st.session_state.form_version}")
+            st.text_input("Product", value=str(selected_employee.get("Product", "")), disabled=True, key=f"display_product_{st.session_state.form_version}")
         st.divider()
         st.subheader("Allowance Details")
 
@@ -1489,7 +1453,7 @@ if is_privileged_user:
 
         st.caption(
             "Maintain office timings and approved allowance rates. "
-            "Changes are saved persistently"
+            "Changes are saved persistently to Supabase."
         )
 
         try:
