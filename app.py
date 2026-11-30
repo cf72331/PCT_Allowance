@@ -1,5 +1,5 @@
 from pathlib import Path
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 import os
 import uuid
@@ -55,7 +55,15 @@ SHIFT_RATE_SHEET = "ShiftRates"
 ALLOWANCE_SHEET = "AllowanceEntries"
 
 EMPLOYEE_COLUMNS = [
-    "Associate ID", "Associate Name", "Email", "Manager Name", "Product", "Active",
+    "Associate ID",
+    "Associate Name",
+    "Fiserv Emp ID",
+    "Employee Business Title",
+    "Fiserv BU Name",
+    "Email",
+    "Manager Name",
+    "Product",
+    "Active",
 ]
 SHIFT_RATE_COLUMNS = [
     "Shift", "Office Timing", "Allowance INR Per Day", "Active",
@@ -72,8 +80,14 @@ TABLE_CONFIG = {
         "table": "employees",
         "key": "associate_id",
         "columns": {
-            "Associate ID": "associate_id", "Associate Name": "associate_name",
-            "Email": "email", "Manager Name": "manager_name", "Product": "product",
+            "Associate ID": "associate_id",
+            "Associate Name": "associate_name",
+            "Fiserv Emp ID": "fiserv_emp_id",
+            "Employee Business Title": "employee_business_title",
+            "Fiserv BU Name": "fiserv_bu_name",
+            "Email": "email",
+            "Manager Name": "manager_name",
+            "Product": "product",
             "Active": "active",
         },
     },
@@ -494,9 +508,14 @@ with entry_tab:
                         disabled=True,
                     )
                     new_associate_name = st.text_input("Associate Name")
-                    new_email = st.text_input("Email")
+                    new_fiserv_emp_id = st.text_input("Fiserv Emp ID")
+                    new_employee_business_title = st.text_input(
+                        "Employee Business Title"
+                    )
 
                 with new_employee_column_2:
+                    new_fiserv_bu_name = st.text_input("Fiserv BU Name")
+                    new_email = st.text_input("Email")
                     new_manager_name = st.text_input("Manager Name")
                     new_product = st.text_input("Product")
 
@@ -511,6 +530,14 @@ with entry_tab:
 
                 if not new_associate_name.strip():
                     new_employee_errors.append("Associate Name is required.")
+                if not new_fiserv_emp_id.strip():
+                    new_employee_errors.append("Fiserv Emp ID is required.")
+                if not new_employee_business_title.strip():
+                    new_employee_errors.append(
+                        "Employee Business Title is required."
+                    )
+                if not new_fiserv_bu_name.strip():
+                    new_employee_errors.append("Fiserv BU Name is required.")
                 if not new_email.strip():
                     new_employee_errors.append("Email is required.")
                 elif (
@@ -542,6 +569,9 @@ with entry_tab:
                     new_employee = {
                         "Associate ID": missing_associate_id,
                         "Associate Name": new_associate_name.strip(),
+                        "Fiserv Emp ID": new_fiserv_emp_id.strip(),
+                        "Employee Business Title": new_employee_business_title.strip(),
+                        "Fiserv BU Name": new_fiserv_bu_name.strip(),
                         "Email": new_email.strip(),
                         "Manager Name": new_manager_name.strip(),
                         "Product": new_product.strip(),
@@ -725,6 +755,8 @@ with entry_tab:
                 from_date = st.date_input(
                     "From Date",
                     value=date.today(),
+                    max_value=date.today() + timedelta(days=365),
+                    help="Future dates up to one year can be selected.",
                     key=f"from_date_{st.session_state.form_version}",
                 )
 
@@ -733,6 +765,8 @@ with entry_tab:
                 to_date = st.date_input(
                     "To Date",
                     value=date.today(),
+                    max_value=date.today() + timedelta(days=365),
+                    help="Select a future end date up to one year ahead.",
                     key=f"to_date_{st.session_state.form_version}",
                 )
 
@@ -1209,6 +1243,15 @@ if is_privileged_user:
                     "Associate Name": st.column_config.TextColumn(
                         "Associate Name",
                         required=True,
+                    ),
+                    "Fiserv Emp ID": st.column_config.TextColumn(
+                        "Fiserv Emp ID",
+                    ),
+                    "Employee Business Title": st.column_config.TextColumn(
+                        "Employee Business Title",
+                    ),
+                    "Fiserv BU Name": st.column_config.TextColumn(
+                        "Fiserv BU Name",
                     ),
                     "Email": st.column_config.TextColumn(
                         "Email",
