@@ -466,9 +466,8 @@ with entry_tab:
         with search_column:
             employee_search_input = st.text_input(
                 "Associate ID",
-                value=st.session_state.searched_associate_id,
                 placeholder="Enter Associate ID",
-                key=f"associate_search_{st.session_state.form_version}",
+                key="associate_search_input",
             )
 
         with button_column:
@@ -480,11 +479,13 @@ with entry_tab:
 
     if search_clicked:
         entered_id = employee_search_input.strip()
-        st.session_state.searched_associate_id = entered_id
+        # Reset the previous employee and all employee-dependent widgets first.
         st.session_state.selected_employee = None
         st.session_state.employee_search_results = []
         st.session_state.employee_not_found = False
         st.session_state.show_add_employee_form = False
+        st.session_state.searched_associate_id = entered_id
+        st.session_state.form_version += 1
 
         if entered_id in SUPER_ADMIN_IDS:
             st.rerun()
