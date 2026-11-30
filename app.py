@@ -73,8 +73,9 @@ SHIFT_TIMING_TABLE = "shift_timing_rates"
 SHIFT_TIMING_COLUMNS = ["Office Timing", "Allowance INR Per Day", "Active"]
 ALLOWANCE_COLUMNS = [
     "Entry ID", "Submitted Date", "Submitted By", "Associate ID", "Associate Name",
-    "Email", "Manager Name", "Product", "Office Timing", "Shift", "From Date",
-    "To Date", "Working Days", "Comments", "Final Allowance Days",
+    "Email", "Manager Name", "Product", "Project Name", "Clarity PR#/INC#/CHG",
+    "Transportation", "Office Timing", "Shift", "From Date", "To Date",
+    "Working Days", "Comments", "Final Allowance Days",
     "Shift Allowance INR Per Day", "Total Shift Allowance INR", "Status",
 ]
 
@@ -111,6 +112,9 @@ TABLE_CONFIG = {
             "Submitted By": "submitted_by", "Associate ID": "associate_id",
             "Associate Name": "associate_name", "Email": "email",
             "Manager Name": "manager_name", "Product": "product",
+            "Project Name": "project_name",
+            "Clarity PR#/INC#/CHG": "clarity_reference",
+            "Transportation": "transportation",
             "Office Timing": "office_timing", "Shift": "shift",
             "From Date": "from_date", "To Date": "to_date",
             "Working Days": "working_days", "Comments": "comments",
@@ -905,6 +909,14 @@ with entry_tab:
                         disabled=is_shift_allowance,
                         key=f"allowance_rate_{selected_shift}_{default_office_timing}_{st.session_state.form_version}",
                     )
+            additional_column_1, additional_column_2, additional_column_3 = st.columns(3)
+            with additional_column_1:
+                project_name = st.selectbox("Project Name", options=["Breeze-OPS", "Breeze-Non OPS"], key=f"project_name_{st.session_state.form_version}")
+            with additional_column_2:
+                clarity_reference = st.text_input("Clarity PR#/INC#/CHG", placeholder="Enter PR, INC or CHG reference", key=f"clarity_reference_{st.session_state.form_version}")
+            with additional_column_3:
+                transportation = st.selectbox("Transportation", options=["Yes", "No"], key=f"transportation_{st.session_state.form_version}")
+
             comments = st.text_area(
                 "Comments",
                 placeholder=(
@@ -952,6 +964,9 @@ with entry_tab:
             if save_clicked:
 
                 validation_errors = []
+
+                if not clarity_reference.strip():
+                    validation_errors.append("Clarity PR#/INC#/CHG is required.")
 
                 associate_id = str(
                     selected_employee.get(
@@ -1053,7 +1068,10 @@ with entry_tab:
                                 "",
                             )
                         ),
-                        "Office Timing": office_timing.strip(),
+                        "Project Name": project_name,
+                    "Clarity PR#/INC#/CHG": clarity_reference.strip(),
+                    "Transportation": transportation,
+                    "Office Timing": office_timing.strip(),
                         "Shift": selected_shift,
                         "From Date": str(from_date),
                         "To Date": str(to_date),
