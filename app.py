@@ -748,80 +748,137 @@ with entry_tab:
                 )
             )
 
-            date_column_1, date_column_2 = st.columns(2)
-
-            with date_column_1:
-
-                from_date = st.date_input(
-                    "From Date",
-                    value=date.today(),
-                    max_value=date.today() + timedelta(days=365),
-                    help="Future dates up to one year can be selected.",
-                    key=f"from_date_{st.session_state.form_version}",
-                )
-
-            with date_column_2:
-
-                to_date = st.date_input(
-                    "To Date",
-                    value=date.today(),
-                    max_value=date.today() + timedelta(days=365),
-                    help="Select a future end date up to one year ahead.",
-                    key=f"to_date_{st.session_state.form_version}",
-                )
-
-            calculated_working_days = calculate_weekdays(
-                from_date,
-                to_date,
+            is_weekend_allowance = (
+                str(selected_shift).strip().lower() == "weekend allowance"
             )
 
-            input_column_1, input_column_2 = st.columns(2)
-
-            with input_column_1:
-
-                office_timing = st.text_input(
-                    "Office Timing",
-                    value=default_office_timing,
-                    key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
-                )
-
-                working_days = st.number_input(
-                    "Working Days",
-                    min_value=0,
-                    max_value=366,
-                    value=int(calculated_working_days),
-                    step=1,
-                    help=(
-                        "The initial value calculates Monday-to-Friday "
-                        "days. Adjust it for holidays or other exceptions."
+            if is_weekend_allowance:
+                # Weekend Allowance is intentionally separate from normal
+                # weekday shifts. Only Saturday/Sunday options are offered.
+                weekend_date_options = [
+                    current_date.date()
+                    for current_date in pd.date_range(
+                        start=date.today(),
+                        end=date.today() + timedelta(days=365),
+                        freq="D",
+                    )
+                    if current_date.weekday() >= 5
+                ]
+                selected_weekend_dates = st.multiselect(
+                    "Weekend Allowance Date(s)",
+                    options=weekend_date_options,
+                    format_func=lambda selected_date: selected_date.strftime(
+                        "%A, %d %B %Y"
                     ),
-                    key=f"working_days_{st.session_state.form_version}",
-                )
-
-            with input_column_2:
-
-                final_allowance_days = st.number_input(
-                    "Final Allowance Days",
-                    min_value=0,
-                    max_value=366,
-                    value=int(calculated_working_days),
-                    step=1,
                     help=(
-                        "Change this value when leave, holidays or "
-                        "other exclusions apply."
+                        "Only Saturdays and Sundays are available. "
+                        "Future weekend dates up to one year can be selected."
                     ),
-                    key=f"final_days_{st.session_state.form_version}",
+                    key=f"weekend_dates_{st.session_state.form_version}",
                 )
+                if selected_weekend_dates:
+                    ordered_weekend_dates = sorted(selected_weekend_dates)
+                    from_date = ordered_weekend_dates[0]
+                    to_date = ordered_weekend_dates[-1]
+                    calculated_working_days = len(ordered_weekend_dates)
+                else:
+                    from_date = date.today()
+                    to_date = date.today()
+                    calculated_working_days = 0
 
-                allowance_rate = st.number_input(
-                    "Shift Allowance (INR) / Day",
-                    min_value=0.0,
-                    value=float(default_allowance_rate),
-                    step=50.0,
-                    format="%.2f",
-                    key=f"allowance_rate_{selected_shift}_{st.session_state.form_version}",
-                )
-
+                input_column_1, input_column_2 = st.columns(2)
+                with input_column_1:
+                    office_timing = st.text_input(
+                        "Office Timing",
+                        value=default_office_timing,
+                        key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
+                    )
+                    working_days = st.number_input(
+                        "Working Days",
+                        min_value=0,
+                        max_value=366,
+                        value=int(calculated_working_days),
+                        step=1,
+                        disabled=True,
+                        key=f"weekend_working_days_{len(selected_weekend_dates)}_{st.session_state.form_version}",
+                    )
+                with input_column_2:
+                    final_allowance_days = st.number_input(
+                        "Final Allowance Days",
+                        min_value=0,
+                        max_value=366,
+                        value=int(calculated_working_days),
+                        step=1,
+                        disabled=True,
+                        key=f"weekend_final_days_{len(selected_weekend_dates)}_{st.session_state.form_version}",
+                    )
+                    allowance_rate = st.number_input(
+                        "Shift Allowance (INR) / Day",
+                        min_value=0.0,
+                        value=float(default_allowance_rate),
+                        step=50.0,
+                        format="%.2f",
+                        key=f"allowance_rate_{selected_shift}_{st.session_state.form_version}",
+                    )
+            else:
+                date_column_1, date_column_2 = st.columns(2)
+                with date_column_1:
+                    from_date = st.date_input(
+                        "From Date",
+                        value=date.today(),
+                        max_value=date.today() + timedelta(days=365),
+                        help="Future dates up to one year can be selected.",
+                        key=f"from_date_{st.session_state.form_version}",
+                    )
+                with date_column_2:
+                    to_date = st.date_input(
+                        "To Date",
+                        value=date.today(),
+                        max_value=date.today() + timedelta(days=365),
+                        help="Select a future end date up to one year ahead.",
+                        key=f"to_date_{st.session_state.form_version}",
+                    )
+                calculated_working_days = calculate_weekdays(from_date, to_date)
+                input_column_1, input_column_2 = st.columns(2)
+                with input_column_1:
+                    office_timing = st.text_input(
+                        "Office Timing",
+                        value=default_office_timing,
+                        key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
+                    )
+                    working_days = st.number_input(
+                        "Working Days",
+                        min_value=0,
+                        max_value=366,
+                        value=int(calculated_working_days),
+                        step=1,
+                        help=(
+                            "The initial value calculates Monday-to-Friday "
+                            "days. Adjust it for holidays or other exceptions."
+                        ),
+                        key=f"working_days_{st.session_state.form_version}",
+                    )
+                with input_column_2:
+                    final_allowance_days = st.number_input(
+                        "Final Allowance Days",
+                        min_value=0,
+                        max_value=366,
+                        value=int(calculated_working_days),
+                        step=1,
+                        help=(
+                            "Change this value when leave, holidays or "
+                            "other exclusions apply."
+                        ),
+                        key=f"final_days_{st.session_state.form_version}",
+                    )
+                    allowance_rate = st.number_input(
+                        "Shift Allowance (INR) / Day",
+                        min_value=0.0,
+                        value=float(default_allowance_rate),
+                        step=50.0,
+                        format="%.2f",
+                        key=f"allowance_rate_{selected_shift}_{st.session_state.form_version}",
+                    )
             comments = st.text_area(
                 "Comments",
                 placeholder=(
@@ -880,6 +937,10 @@ with entry_tab:
                 if not office_timing.strip():
                     validation_errors.append(
                         "Office Timing is required."
+                    )
+                if is_weekend_allowance and not selected_weekend_dates:
+                    validation_errors.append(
+                        "Select at least one Saturday or Sunday for Weekend Allowance."
                     )
 
                 if from_date > to_date:
