@@ -457,25 +457,26 @@ with entry_tab:
 
     st.subheader("Find Employee")
 
-    search_column, button_column = st.columns(
-        [4, 1],
-        vertical_alignment="bottom",
-    )
-
-    with search_column:
-        employee_search_input = st.text_input(
-            "Associate ID",
-            value=st.session_state.searched_associate_id,
-            placeholder="Enter Associate ID",
-            key=f"associate_search_{st.session_state.form_version}",
+    with st.form(key="employee_search_form", clear_on_submit=False):
+        search_column, button_column = st.columns(
+            [4, 1],
+            vertical_alignment="bottom",
         )
 
-    with button_column:
-        search_clicked = st.button(
-            "Search Employee",
-            type="primary",
-            use_container_width=True,
-        )
+        with search_column:
+            employee_search_input = st.text_input(
+                "Associate ID",
+                value=st.session_state.searched_associate_id,
+                placeholder="Enter Associate ID",
+                key=f"associate_search_{st.session_state.form_version}",
+            )
+
+        with button_column:
+            search_clicked = st.form_submit_button(
+                "Search Employee",
+                type="primary",
+                use_container_width=True,
+            )
 
     if search_clicked:
         entered_id = employee_search_input.strip()
