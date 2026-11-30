@@ -1489,7 +1489,7 @@ if is_privileged_user:
 
         st.caption(
             "Maintain office timings and approved allowance rates. "
-            "Changes are saved persistently to Supabase."
+            "Changes are saved persistently"
         )
 
         try:
