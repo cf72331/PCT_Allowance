@@ -40,18 +40,21 @@ DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
 EXCEL_FILE = DATA_DIRECTORY / "allowance_backend.xlsx"
 
 # Comma-separated employee IDs that may view reports and maintain master data.
-# Example environment variable: ALLOWANCE_ADMIN_IDS=100101,100205,100309
+_admin_ids_setting = st.secrets.get(
+    "ALLOWANCE_ADMIN_IDS",
+    os.getenv("ALLOWANCE_ADMIN_IDS", "100101"),
+)
 PRIVILEGED_EMPLOYEE_IDS = {
     value.strip()
-    for value in os.getenv("ALLOWANCE_ADMIN_IDS", "100101").split(",")
+    for value in str(_admin_ids_setting).split(",")
     if value.strip()
 }
 
-# Comma-separated access-only IDs stored in Streamlit Secrets.
-# These IDs do not need to exist in Employee Master.
+# Access-only Super Admin IDs. These intentionally do not need an Employee Master record.
+_super_admin_setting = st.secrets.get("SUPER_ADMIN_IDS", "")
 SUPER_ADMIN_IDS = {
     value.strip()
-    for value in str(st.secrets.get("SUPER_ADMIN_IDS", "")).split(",")
+    for value in str(_super_admin_setting).split(",")
     if value.strip()
 }
 
@@ -673,9 +676,10 @@ st.markdown(
 )
 
 
-# Access is based only on the current Associate ID lookup.
+# Access is based on the current Associate ID lookup.
 current_lookup_id = str(st.session_state.searched_associate_id).strip()
-is_privileged_user = current_lookup_id in PRIVILEGED_EMPLOYEE_IDS
+is_super_admin = bool(current_lookup_id) and current_lookup_id in SUPER_ADMIN_IDS
+is_privileged_user = is_super_admin or current_lookup_id in PRIVILEGED_EMPLOYEE_IDS
 
 # =========================================================
 # NAVIGATION TABS
@@ -723,28 +727,35 @@ with entry_tab:
         )
 
     if search_clicked:
-        employee_matches = find_employees(employee_search_input)
-        st.session_state.searched_associate_id = employee_search_input.strip()
+        entered_id = employee_search_input.strip()
+        st.session_state.searched_associate_id = entered_id
         st.session_state.selected_employee = None
-        st.session_state.employee_search_results = employee_matches.to_dict("records")
-        st.session_state.employee_not_found = employee_matches.empty
+        st.session_state.employee_search_results = []
+        st.session_state.employee_not_found = False
         st.session_state.show_add_employee_form = False
 
-        if employee_matches.empty:
-            st.error(
-                "No active employee matched the Associate ID."
-            )
-        elif len(employee_matches) == 1:
-            st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
+        if entered_id in SUPER_ADMIN_IDS:
+            # Super Admin is an access-only ID. Do not search or add to Employee Master.
             st.rerun()
         else:
-            st.info(
-                f"{len(employee_matches)} employees matched. Select the correct employee below."
-            )
+            employee_matches = find_employees(entered_id)
+            st.session_state.employee_search_results = employee_matches.to_dict("records")
+            st.session_state.employee_not_found = employee_matches.empty
+
+            if employee_matches.empty:
+                st.error("No active employee matched the Associate ID.")
+            elif len(employee_matches) == 1:
+                st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
+                st.rerun()
+            else:
+                st.info(
+                    f"{len(employee_matches)} employees matched. Select the correct employee below."
+                )
 
     if (
         st.session_state.employee_not_found
         and st.session_state.searched_associate_id
+        and str(st.session_state.searched_associate_id).strip() not in SUPER_ADMIN_IDS
     ):
         missing_associate_id = str(
             st.session_state.searched_associate_id
@@ -870,12 +881,19 @@ with entry_tab:
             st.success("Employee information loaded successfully.")
 
     selected_employee = st.session_state.selected_employee
+    active_lookup_id = str(st.session_state.searched_associate_id).strip()
+    active_super_admin = bool(active_lookup_id) and active_lookup_id in SUPER_ADMIN_IDS
 
     if selected_employee is None:
-
-        st.info(
-            "Enter an Associate ID and select Search Employee."
-        )
+        if active_super_admin:
+            st.success(
+                "Super Admin access enabled. Administrative tabs are available above. "
+                "This access ID is intentionally not stored in Employee Master."
+            )
+        else:
+            st.info(
+                "Enter an Associate ID and select Search Employee."
+            )
 
     else:
 
