@@ -374,7 +374,7 @@ st.markdown(
     """
     <div class="application-header">
         <div class="application-title">
-            Shift Allowance Management
+            Allowance Management
         </div>
         <div class="application-subtitle">
             Employee lookup, allowance entry, validation,
