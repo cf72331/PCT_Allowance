@@ -29,6 +29,7 @@ st.set_page_config(
 # =========================================================
 _admin_ids_setting = st.secrets.get("ALLOWANCE_ADMIN_IDS", os.getenv("ALLOWANCE_ADMIN_IDS", "100101"))
 PRIVILEGED_EMPLOYEE_IDS = {v.strip() for v in str(_admin_ids_setting).split(",") if v.strip()}
+SUPER_ADMIN_ID = str(st.secrets.get("SUPER_ADMIN_ID", "")).strip()
 EMPLOYEE_SHEET = "Employees"
 SHIFT_RATE_SHEET = "ShiftRates"
 ALLOWANCE_SHEET = "AllowanceEntries"
