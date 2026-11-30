@@ -884,11 +884,14 @@ with entry_tab:
                 calculated_working_days = calculate_weekdays(from_date, to_date)
                 input_column_1, input_column_2 = st.columns(2)
                 with input_column_1:
-                    office_timing = st.text_input(
-                        "Office Timing",
-                        value=default_office_timing,
-                        key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
-                    )
+                    # Shift Allowance already renders the Office Timing dropdown above.
+                    # Keep the existing text input for every other normal allowance type.
+                    if not is_shift_allowance:
+                        office_timing = st.text_input(
+                            "Office Timing",
+                            value=default_office_timing,
+                            key=f"office_timing_{selected_shift}_{st.session_state.form_version}",
+                        )
                     working_days = st.number_input(
                         "Working Days",
                         min_value=0,
