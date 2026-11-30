@@ -6,7 +6,6 @@ import uuid
 
 import pandas as pd
 import streamlit as st
-from supabase import create_client
 from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -25,117 +24,512 @@ st.set_page_config(
 
 
 # =========================================================
-# SUPABASE BACKEND CONFIGURATION
+# FILE AND SHEET CONFIGURATION
 # =========================================================
-_admin_ids_setting = st.secrets.get("ALLOWANCE_ADMIN_IDS", os.getenv("ALLOWANCE_ADMIN_IDS", "100101"))
-PRIVILEGED_EMPLOYEE_IDS = {v.strip() for v in str(_admin_ids_setting).split(",") if v.strip()}
-_super_admin_setting = st.secrets.get("SUPER_ADMIN_IDS", st.secrets.get("SUPER_ADMIN_IDS", ""))
-SUPER_ADMIN_IDS = {v.strip() for v in str(_super_admin_setting).split(",") if v.strip()}
+
+BASE_DIRECTORY = Path(__file__).resolve().parent
+
+# The data directory can be changed without changing application logic.
+# Local default: the folder containing app.py
+# Generic/shared deployment: set ALLOWANCE_DATA_DIR to a persistent mounted folder.
+DATA_DIRECTORY = Path(
+    os.getenv("ALLOWANCE_DATA_DIR", str(BASE_DIRECTORY))
+).expanduser().resolve()
+DATA_DIRECTORY.mkdir(parents=True, exist_ok=True)
+
+EXCEL_FILE = DATA_DIRECTORY / "allowance_backend.xlsx"
+
+# Comma-separated employee IDs that may view reports and maintain master data.
+# Example environment variable: ALLOWANCE_ADMIN_IDS=100101,100205,100309
+PRIVILEGED_EMPLOYEE_IDS = {
+    value.strip()
+    for value in os.getenv("ALLOWANCE_ADMIN_IDS", "100101").split(",")
+    if value.strip()
+}
 
 EMPLOYEE_SHEET = "Employees"
 SHIFT_RATE_SHEET = "ShiftRates"
 ALLOWANCE_SHEET = "AllowanceEntries"
-EMPLOYEE_COLUMNS = ["Associate ID", "Associate Name", "Email", "Manager Name", "Product", "Active"]
-SHIFT_RATE_COLUMNS = ["Shift", "Office Timing", "Allowance INR Per Day", "Active"]
-ALLOWANCE_COLUMNS = ["Entry ID", "Submitted Date", "Submitted By", "Associate ID", "Associate Name", "Email", "Manager Name", "Product", "Office Timing", "Shift", "From Date", "To Date", "Working Days", "Comments", "Final Allowance Days", "Shift Allowance INR Per Day", "Total Shift Allowance INR", "Status"]
-TABLE_CONFIG = {
-    EMPLOYEE_SHEET: ("employees", "associate_id", dict(zip(EMPLOYEE_COLUMNS, ["associate_id", "associate_name", "email", "manager_name", "product", "active"]))),
-    SHIFT_RATE_SHEET: ("shift_rates", "shift", dict(zip(SHIFT_RATE_COLUMNS, ["shift", "office_timing", "allowance_inr_per_day", "active"]))),
-    ALLOWANCE_SHEET: ("allowance_entries", "entry_id", dict(zip(ALLOWANCE_COLUMNS, ["entry_id", "submitted_date", "submitted_by", "associate_id", "associate_name", "email", "manager_name", "product", "office_timing", "shift", "from_date", "to_date", "working_days", "comments", "final_allowance_days", "shift_allowance_inr_per_day", "total_shift_allowance_inr", "status"]))),
-}
 
-@st.cache_resource
-def get_supabase_client():
-    url = str(st.secrets.get("SUPABASE_URL", "")).strip().rstrip("/")
-    key = str(st.secrets.get("SUPABASE_KEY", "")).strip()
-    if url.endswith("/rest/v1"):
-        url = url[:-8]
-    if not url or not key:
-        raise RuntimeError("SUPABASE_URL and SUPABASE_KEY are required in Streamlit Secrets.")
-    return create_client(url, key)
 
-def _json_value(value):
-    if pd.isna(value): return None
-    if isinstance(value, (pd.Timestamp, datetime, date)): return value.isoformat()
-    return value.item() if hasattr(value, "item") else value
+# =========================================================
+# COLUMN DEFINITIONS
+# =========================================================
 
-def _db_record(record, sheet_name):
-    mapping = TABLE_CONFIG[sheet_name][2]
-    return {db: _json_value(record.get(display)) for display, db in mapping.items()}
+EMPLOYEE_COLUMNS = [
+    "Associate ID",
+    "Associate Name",
+    "Email",
+    "Manager Name",
+    "Product",
+    "Active",
+]
+
+
+SHIFT_RATE_COLUMNS = [
+    "Shift",
+    "Office Timing",
+    "Allowance INR Per Day",
+    "Active",
+]
+
+
+ALLOWANCE_COLUMNS = [
+    "Entry ID",
+    "Submitted Date",
+    "Submitted By",
+    "Associate ID",
+    "Associate Name",
+    "Email",
+    "Manager Name",
+    "Product",
+    "Office Timing",
+    "Shift",
+    "From Date",
+    "To Date",
+    "Working Days",
+    "Comments",
+    "Final Allowance Days",
+    "Shift Allowance INR Per Day",
+    "Total Shift Allowance INR",
+    "Status",
+]
+
+
+# =========================================================
+# SAMPLE INITIAL DATA
+# Replace or update this data from the Employee Master tab
+# after the application starts.
+# =========================================================
+
+INITIAL_EMPLOYEES = [
+    {
+        "Associate ID": "100101",
+        "Associate Name": "Ananya Rao",
+        "Email": "ananya.rao@example.com",
+        "Manager Name": "Vikram Shah",
+        "Product": "Payments",
+        "Active": "Yes",
+    },
+    {
+        "Associate ID": "100102",
+        "Associate Name": "Karthik Iyer",
+        "Email": "karthik.iyer@example.com",
+        "Manager Name": "Meera Nair",
+        "Product": "Digital Banking",
+        "Active": "Yes",
+    },
+    {
+        "Associate ID": "100103",
+        "Associate Name": "Priya Menon",
+        "Email": "priya.menon@example.com",
+        "Manager Name": "Vikram Shah",
+        "Product": "Payments",
+        "Active": "Yes",
+    },
+]
+
+
+INITIAL_SHIFT_RATES = [
+    {
+        "Shift": "General Shift",
+        "Office Timing": "9:00 AM - 6:00 PM",
+        "Allowance INR Per Day": 0,
+        "Active": "Yes",
+    },
+    {
+        "Shift": "Second Shift",
+        "Office Timing": "2:00 PM - 11:00 PM",
+        "Allowance INR Per Day": 250,
+        "Active": "Yes",
+    },
+    {
+        "Shift": "Night Shift",
+        "Office Timing": "9:00 PM - 6:00 AM",
+        "Allowance INR Per Day": 500,
+        "Active": "Yes",
+    },
+]
+
+
+# =========================================================
+# EXCEL BACKEND FUNCTIONS
+# =========================================================
+
+def create_excel_backend():
+    """
+    Create the Excel backend automatically when it does not exist.
+
+    The workbook contains:
+    1. Employees
+    2. ShiftRates
+    3. AllowanceEntries
+    """
+
+    if EXCEL_FILE.exists():
+        return
+
+    employee_df = pd.DataFrame(
+        INITIAL_EMPLOYEES,
+        columns=EMPLOYEE_COLUMNS,
+    )
+
+    shift_rate_df = pd.DataFrame(
+        INITIAL_SHIFT_RATES,
+        columns=SHIFT_RATE_COLUMNS,
+    )
+
+    allowance_df = pd.DataFrame(
+        columns=ALLOWANCE_COLUMNS,
+    )
+
+    with pd.ExcelWriter(
+        EXCEL_FILE,
+        engine="openpyxl",
+    ) as writer:
+
+        employee_df.to_excel(
+            writer,
+            index=False,
+            sheet_name=EMPLOYEE_SHEET,
+        )
+
+        shift_rate_df.to_excel(
+            writer,
+            index=False,
+            sheet_name=SHIFT_RATE_SHEET,
+        )
+
+        allowance_df.to_excel(
+            writer,
+            index=False,
+            sheet_name=ALLOWANCE_SHEET,
+        )
+
+    format_excel_workbook()
+
+
+def format_excel_workbook():
+    """
+    Apply formatting to all Excel worksheets.
+    """
+
+    if not EXCEL_FILE.exists():
+        return
+
+    workbook = load_workbook(EXCEL_FILE)
+
+    header_fill = PatternFill(
+        fill_type="solid",
+        fgColor="1E3A8A",
+    )
+
+    header_font = Font(
+        color="FFFFFF",
+        bold=True,
+    )
+
+    for worksheet in workbook.worksheets:
+
+        worksheet.freeze_panes = "A2"
+
+        if worksheet.max_row >= 1:
+            worksheet.auto_filter.ref = worksheet.dimensions
+
+        for cell in worksheet[1]:
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(
+                horizontal="center",
+                vertical="center",
+            )
+
+        for column_cells in worksheet.columns:
+
+            maximum_length = 0
+            column_number = column_cells[0].column
+            column_letter = get_column_letter(column_number)
+
+            for cell in column_cells:
+                cell_value = "" if cell.value is None else str(cell.value)
+                maximum_length = max(
+                    maximum_length,
+                    len(cell_value),
+                )
+
+            worksheet.column_dimensions[column_letter].width = min(
+                maximum_length + 3,
+                40,
+            )
+
+    workbook.save(EXCEL_FILE)
+
 
 def read_sheet(sheet_name, dtype=None):
-    table, _, mapping = TABLE_CONFIG[sheet_name]
-    rows = get_supabase_client().table(table).select("*").execute().data or []
-    reverse = {db: display for display, db in mapping.items()}
-    display_rows = [{reverse[k]: v for k, v in row.items() if k in reverse} for row in rows]
-    df = pd.DataFrame(display_rows, columns=list(mapping.keys()))
-    if dtype:
-        for column, requested in dtype.items():
-            if column in df.columns and requested is str:
-                df[column] = df[column].fillna("").astype(str)
-    return df
+    """
+    Read an Excel worksheet safely.
+    """
+
+    return pd.read_excel(
+        EXCEL_FILE,
+        sheet_name=sheet_name,
+        dtype=dtype,
+        engine="openpyxl",
+    )
+
 
 def write_sheet(sheet_name, dataframe):
-    table_name, key, _ = TABLE_CONFIG[sheet_name]
-    table = get_supabase_client().table(table_name)
-    records = [_db_record(row, sheet_name) for row in dataframe.to_dict("records")]
-    existing = table.select(key).execute().data or []
-    old_keys = {str(row[key]) for row in existing if row.get(key) is not None}
-    new_keys = {str(row[key]) for row in records if row.get(key) is not None}
-    if records:
-        table.upsert(records, on_conflict=key).execute()
-    for removed in old_keys - new_keys:
-        table.delete().eq(key, removed).execute()
+    """
+    Replace one worksheet while preserving the other worksheets.
+    """
+
+    with pd.ExcelWriter(
+        EXCEL_FILE,
+        engine="openpyxl",
+        mode="a",
+        if_sheet_exists="replace",
+    ) as writer:
+
+        dataframe.to_excel(
+            writer,
+            index=False,
+            sheet_name=sheet_name,
+        )
+
+    format_excel_workbook()
+
 
 def load_employees():
-    df = read_sheet(EMPLOYEE_SHEET, dtype={"Associate ID": str})
-    df["Associate ID"] = df["Associate ID"].fillna("").astype(str).str.strip()
-    return df
+    """
+    Load employee master.
+    """
+
+    employee_df = read_sheet(
+        EMPLOYEE_SHEET,
+        dtype={"Associate ID": str},
+    )
+
+    if "Associate ID" in employee_df.columns:
+        employee_df["Associate ID"] = (
+            employee_df["Associate ID"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
+
+    return employee_df
+
+
 
 def append_employee(employee):
-    get_supabase_client().table("employees").insert(_db_record(employee, EMPLOYEE_SHEET)).execute()
+    """Append one validated employee to the Employee Master worksheet."""
+    employee_df = load_employees()
+    new_employee_df = pd.DataFrame([employee], columns=EMPLOYEE_COLUMNS)
+    updated_df = pd.concat(
+        [employee_df, new_employee_df],
+        ignore_index=True,
+    )
+    write_sheet(EMPLOYEE_SHEET, updated_df[EMPLOYEE_COLUMNS])
+
 
 def load_shift_rates():
-    return read_sheet(SHIFT_RATE_SHEET)
+    """
+    Load shift master.
+    """
+
+    return read_sheet(
+        SHIFT_RATE_SHEET,
+    )
+
 
 def load_allowance_entries():
-    df = read_sheet(ALLOWANCE_SHEET, dtype={"Associate ID": str})
-    if "Associate ID" in df.columns:
-        df["Associate ID"] = df["Associate ID"].fillna("").astype(str).str.strip()
-    return df
+    """
+    Load saved allowance entries.
+    """
+
+    allowance_df = read_sheet(
+        ALLOWANCE_SHEET,
+        dtype={"Associate ID": str},
+    )
+
+    if "Associate ID" in allowance_df.columns:
+        allowance_df["Associate ID"] = (
+            allowance_df["Associate ID"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
+
+    return allowance_df
+
 
 def append_allowance_entry(entry):
-    get_supabase_client().table("allowance_entries").insert(_db_record(entry, ALLOWANCE_SHEET)).execute()
+    """
+    Append a validated allowance entry to the Excel backend.
+    """
+
+    allowance_df = load_allowance_entries()
+
+    new_entry_df = pd.DataFrame(
+        [entry],
+        columns=ALLOWANCE_COLUMNS,
+    )
+
+    updated_df = pd.concat(
+        [allowance_df, new_entry_df],
+        ignore_index=True,
+    )
+
+    write_sheet(
+        ALLOWANCE_SHEET,
+        updated_df,
+    )
+
 
 def find_employees(search_text):
-    value = str(search_text).strip()
-    if not value: return pd.DataFrame(columns=EMPLOYEE_COLUMNS)
-    df = load_employees()
-    df = df[df["Active"].fillna("Yes").astype(str).str.strip().str.lower() == "yes"].copy()
-    return df[df["Associate ID"].fillna("").astype(str).str.strip() == value].copy()
+    """Find one active employee by exact Associate ID only."""
+    search_value = str(search_text).strip()
+    if not search_value:
+        return pd.DataFrame(columns=EMPLOYEE_COLUMNS)
+    employee_df = load_employees()
+    if "Active" in employee_df.columns:
+        employee_df = employee_df[
+            employee_df["Active"].fillna("Yes").astype(str).str.strip().str.lower() == "yes"
+        ].copy()
+    ids = employee_df["Associate ID"].fillna("").astype(str).str.strip()
+    return employee_df[ids == search_value].copy()
 
-def duplicate_entry_exists(associate_id, from_date, to_date, shift):
-    data = (get_supabase_client().table("allowance_entries").select("entry_id")
-            .eq("associate_id", str(associate_id).strip()).eq("from_date", str(from_date))
-            .eq("to_date", str(to_date)).eq("shift", str(shift).strip()).limit(1).execute().data)
-    return bool(data)
+def duplicate_entry_exists(
+    associate_id,
+    from_date,
+    to_date,
+    shift,
+):
+    """
+    Prevent the same employee, date range, and shift
+    from being submitted more than once.
+    """
+
+    allowance_df = load_allowance_entries()
+
+    if allowance_df.empty:
+        return False
+
+    required_columns = {
+        "Associate ID",
+        "From Date",
+        "To Date",
+        "Shift",
+    }
+
+    if not required_columns.issubset(allowance_df.columns):
+        return False
+
+    associate_id = str(associate_id).strip()
+    from_date_text = str(from_date)
+    to_date_text = str(to_date)
+    shift_text = str(shift).strip()
+
+    duplicates = allowance_df[
+        (
+            allowance_df["Associate ID"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            == associate_id
+        )
+        & (
+            allowance_df["From Date"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            == from_date_text
+        )
+        & (
+            allowance_df["To Date"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            == to_date_text
+        )
+        & (
+            allowance_df["Shift"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+            == shift_text
+        )
+    ]
+
+    return not duplicates.empty
+
 
 def calculate_weekdays(from_date, to_date):
-    if from_date > to_date: return 0
-    return sum(d.weekday() < 5 for d in pd.date_range(start=from_date, end=to_date, freq="D"))
+    """
+    Calculate Monday-to-Friday working days.
+
+    This version does not exclude company holidays.
+    """
+
+    if from_date > to_date:
+        return 0
+
+    date_range = pd.date_range(
+        start=from_date,
+        end=to_date,
+        freq="D",
+    )
+
+    weekday_count = sum(
+        current_date.weekday() < 5
+        for current_date in date_range
+    )
+
+    return weekday_count
+
 
 def create_excel_download(dataframe, sheet_name):
+    """
+    Create an in-memory Excel file for downloading.
+    """
+
     output = BytesIO()
-    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        dataframe.to_excel(writer, index=False, sheet_name=sheet_name)
+
+    with pd.ExcelWriter(
+        output,
+        engine="openpyxl",
+    ) as writer:
+
+        dataframe.to_excel(
+            writer,
+            index=False,
+            sheet_name=sheet_name,
+        )
+
     output.seek(0)
+
     return output.getvalue()
 
+
+# =========================================================
+# INITIALIZE=========================================================
+
 try:
-    get_supabase_client().table("employees").select("associate_id").limit(1).execute()
-except Exception as error:
-    st.error(f"Unable to connect to the Supabase backend: {error}")
+    create_excel_backend()
+
+except PermissionError:
+    st.error(
+        "The Excel backend is currently open. "
+        "Close allowance_backend.xlsx and restart the application."
+    )
     st.stop()
+
+except Exception as error:
+    st.error(
+        f"Unable to initialize the Excel backend: {error}"
+    )
+    st.stop()
+
 
 # =========================================================
 # SESSION STATE
@@ -273,7 +667,8 @@ st.markdown(
 
 # Access is based only on the current Associate ID lookup.
 current_lookup_id = str(st.session_state.searched_associate_id).strip()
-is_privileged_user = current_lookup_id in PRIVILEGED_EMPLOYEE_IDS
+is_super_admin = bool(current_lookup_id) and current_lookup_id in SUPER_ADMIN_IDS
+is_privileged_user = is_super_admin or current_lookup_id in PRIVILEGED_EMPLOYEE_IDS
 
 # =========================================================
 # NAVIGATION TABS
@@ -321,28 +716,34 @@ with entry_tab:
         )
 
     if search_clicked:
-        employee_matches = find_employees(employee_search_input)
-        st.session_state.searched_associate_id = employee_search_input.strip()
+        entered_id = employee_search_input.strip()
+        st.session_state.searched_associate_id = entered_id
         st.session_state.selected_employee = None
-        st.session_state.employee_search_results = employee_matches.to_dict("records")
-        st.session_state.employee_not_found = employee_matches.empty
+        st.session_state.employee_search_results = []
+        st.session_state.employee_not_found = False
         st.session_state.show_add_employee_form = False
 
-        if employee_matches.empty:
-            st.error(
-                "No active employee matched the Associate ID."
-            )
-        elif len(employee_matches) == 1:
-            st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
+        if entered_id in SUPER_ADMIN_IDS:
+            # Access-only Super Admin: no Employee Master record is required.
             st.rerun()
         else:
-            st.info(
-                f"{len(employee_matches)} employees matched. Select the correct employee below."
-            )
+            employee_matches = find_employees(entered_id)
+            st.session_state.employee_search_results = employee_matches.to_dict("records")
+            st.session_state.employee_not_found = employee_matches.empty
+            if employee_matches.empty:
+                st.error("No active employee matched the Associate ID.")
+            elif len(employee_matches) == 1:
+                st.session_state.selected_employee = employee_matches.iloc[0].to_dict()
+                st.rerun()
+            else:
+                st.info(
+                    f"{len(employee_matches)} employees matched. Select the correct employee below."
+                )
 
     if (
         st.session_state.employee_not_found
         and st.session_state.searched_associate_id
+        and str(st.session_state.searched_associate_id).strip() not in SUPER_ADMIN_IDS
     ):
         missing_associate_id = str(
             st.session_state.searched_associate_id
@@ -358,7 +759,7 @@ with entry_tab:
             st.subheader("Add New Employee")
             st.caption(
                 "The employee will automatically be stored as Active = Yes "
-                "in the persistent Employee Master."
+                "in the Employee Master worksheet."
             )
 
             with st.form(
@@ -468,20 +869,24 @@ with entry_tab:
             st.success("Employee information loaded successfully.")
 
     selected_employee = st.session_state.selected_employee
+    active_lookup_id = str(st.session_state.searched_associate_id).strip()
+    active_super_admin = bool(active_lookup_id) and active_lookup_id in SUPER_ADMIN_IDS
 
     if selected_employee is None:
-
-        st.info(
-            "Enter an Associate ID and select Search Employee."
-        )
-
+        if active_super_admin:
+            st.success(
+                "Super Admin access enabled. Administrative tabs are available above. "
+                "This access ID is intentionally not stored in Employee Master."
+            )
+        else:
+            st.info("Enter an Associate ID and select Search Employee.")
     else:
 
         st.markdown(
             """
             <div class="employee-card">
                 Employee information was retrieved from the
-                persistent Employee Master in Supabase.
+                Employees worksheet in the Excel backend.
             </div>
             """,
             unsafe_allow_html=True,
@@ -831,7 +1236,7 @@ with entry_tab:
 
                         st.success(
                             "Allowance entry saved successfully "
-                            "to the persistent Supabase backend."
+                            "to allowance_backend.xlsx."
                         )
 
                         st.balloons()
@@ -1062,7 +1467,7 @@ if is_privileged_user:
 
         st.caption(
             "Add, edit or deactivate employees. "
-            "Changes are saved persistently to Supabase."
+            "Changes are saved to the Employees worksheet."
         )
 
         try:
@@ -1194,7 +1599,7 @@ if is_privileged_user:
 
         st.caption(
             "Maintain office timings and approved allowance rates. "
-            "Changes are saved persistently to Supabase."
+            "Changes are saved to the ShiftRates worksheet."
         )
 
         try:
